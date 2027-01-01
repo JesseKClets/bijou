@@ -18,26 +18,31 @@ struct PairingScreen: View {
     @State private var server = PairingServer()
     @State private var step = Step.starting
     @State private var attempt = 0
+    @State private var wasInBackground = false
 
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .task(id: attempt) { await showCodes() }
             .onDisappear { server.stop() }
-            .onChange(of: scenePhase) { old, new in
-                // tvOS closes the server while the app is in the background.
-                if new == .active, old != .active, case .code = step { attempt += 1 }
+            .onChange(of: scenePhase) { _, phase in
+                // tvOS closes the server while the app is in the background. Control Center does not count.
+                if phase == .background { wasInBackground = true }
+                guard phase == .active, wasInBackground else { return }
+                wasInBackground = false
+                if case .code = step { attempt += 1 }
             }
     }
 
     @ViewBuilder private var content: some View {
         switch step {
         case .starting:
-            ProgressView()
+            ProgressView().focusable()
         case .code(let url):
             CodeView(url: url)
         case .checking(let address):
             ProgressView("Checking \(address.hidden)")
+                .focusable()
                 .task { await check(address) }
         case .confirm(let addon, let manifest):
             ConfirmView(addon: addon, manifest: manifest) {
@@ -64,7 +69,10 @@ struct PairingScreen: View {
     private func showCodes() async {
         step = .starting
         while !Task.isCancelled {
-            guard let url = await server.start(onLink: { step = .checking($0) }) else {
+            let url = await server.start(onLink: { step = .checking($0) })
+            // Left, or started again, while the server was starting. Whoever replaced this has its own code.
+            guard !Task.isCancelled else { return }
+            guard let url else {
                 step = .problem("Connect your Apple TV to your home network first.")
                 return
             }

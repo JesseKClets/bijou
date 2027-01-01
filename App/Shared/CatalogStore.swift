@@ -24,7 +24,7 @@ final class CatalogStore {
 
     /// Leaving the screen cancels this, and coming back starts a new one. So a cancelled load changes nothing anymore.
     func load(from addons: [AddonAddress]) async {
-        guard phase != .ready || loaded != addons else { return }
+        guard !Task.isCancelled, phase != .ready || loaded != addons else { return }
         phase = .loading
         rows = []
         // In the order of the add-ons. One that does not answer is left out.

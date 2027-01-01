@@ -42,6 +42,7 @@ final class PairingServer {
     func stop() {
         listener?.cancel()
         listener = nil
+        onLink = { _ in }  // for connections that are still open
     }
 
     private func accept(_ connection: NWConnection) {
@@ -74,7 +75,7 @@ final class PairingServer {
     private func answer(_ request: HTTPRequest, on connection: NWConnection) {
         let answer = pairing.answer(request, now: .now)
         connection.send(
-            content: PairingPage.response(to: answer),
+            content: PairingPage.response(to: answer), contentContext: .finalMessage, isComplete: true,
             completion: .contentProcessed { _ in connection.cancel() })
         if case .received(let address) = answer { onLink(address) }
     }
@@ -85,8 +86,11 @@ final class PairingServer {
         guard getifaddrs(&first) == 0 else { return nil }
         defer { freeifaddrs(first) }
         var found: [String: String] = [:]
-        for entry in sequence(first: first, next: { $0?.pointee.ifa_next }) {
-            guard let interface = entry?.pointee, let address = interface.ifa_addr,
+        var next = first
+        while let entry = next {
+            let interface = entry.pointee
+            next = interface.ifa_next
+            guard let address = interface.ifa_addr,
                 address.pointee.sa_family == UInt8(AF_INET),
                 interface.ifa_flags & UInt32(IFF_UP | IFF_RUNNING) == UInt32(IFF_UP | IFF_RUNNING)
             else { continue }
