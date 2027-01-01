@@ -58,6 +58,7 @@ private struct ClipScreen: View {
 
     @State private var playing: String?
     @State private var missing: String?
+    @State private var start: Task<Void, Never>?
 
     var body: some View {
         HStack(alignment: .top, spacing: 60) {
@@ -67,6 +68,7 @@ private struct ClipScreen: View {
                     wideButton(clip.title) { play(clip) }
                 }
                 wideButton("Stop") {
+                    start?.cancel()
                     playing = nil
                     player.stop()
                 }
@@ -81,7 +83,7 @@ private struct ClipScreen: View {
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .background(.black)
                     .accessibilityLabel("Test picture")
-                Text(playing.map { "Playing: \($0)" } ?? "Choose a clip. Press it again to replay.")
+                Text(status)
                     .font(.headline)
                 if let problem = missing ?? player.errorText {
                     Text(problem).foregroundStyle(.red)
@@ -93,6 +95,12 @@ private struct ClipScreen: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .onDisappear { start?.cancel() }
+    }
+
+    private var status: String {
+        guard let playing, player.errorText == nil else { return "Choose a clip. Press it again to replay." }
+        return "Playing: \(playing)"
     }
 
     private func wideButton(_ title: String, action: @escaping () -> Void) -> some View {
@@ -106,7 +114,8 @@ private struct ClipScreen: View {
         }
         missing = nil
         playing = clip.title
-        Task { await player.play(url, audio: audio) }
+        start?.cancel()
+        start = Task { await player.play(url, audio: audio) }
     }
 }
 

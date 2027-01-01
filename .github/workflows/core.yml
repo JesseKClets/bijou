@@ -14,11 +14,4 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            BijouCore/.build
-            cli/.build
-          key: swift-6.4.4-${{ hashFiles('BijouCore/**', 'cli/**') }}
-          restore-keys: swift-6.4.4-
       - run: scripts/check-core.sh

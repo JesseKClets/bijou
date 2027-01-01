@@ -35,6 +35,8 @@ final class Player: ObservableObject {
     }
 
     func play(_ url: URL, audio: AudioMode) async {
+        // Stop was pressed before this began.
+        guard !Task.isCancelled else { return }
         errorText = nil
         log.clear()
         var options = LoadOptions()
