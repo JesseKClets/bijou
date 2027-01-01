@@ -103,12 +103,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: mkdir -p App/TV/Clips && scripts/make-project.sh
+      - *xcode
       - name: Start a simulator
         run: |
           sim=$(xcrun simctl list devices available | grep -E '^ +Apple TV 4K' | tail -1 | grep -oE '[0-9A-F-]{36}')
           echo "SIM=$sim" >> "$GITHUB_ENV"
           xcrun simctl boot "$sim"  # keeps starting while the app builds
-      - *xcode
       - *packages
       - name: Cache compiled code
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

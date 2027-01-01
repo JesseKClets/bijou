@@ -16,7 +16,9 @@ struct WebImage<Placeholder: View>: View {
         }
         .task(id: url) {
             guard let url else { return }
-            image = await PosterImages.load(url)
+            let loaded = await PosterImages.load(url)
+            guard !Task.isCancelled else { return }
+            image = loaded
         }
     }
 }

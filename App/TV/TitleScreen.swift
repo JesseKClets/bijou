@@ -37,7 +37,7 @@ struct TitleScreen: View {
             VStack(alignment: .leading, spacing: 24) {
                 Heading(name: details.name, facts: details.facts, description: details.description)
                 if details.kind == .film {
-                    NavigationLink(value: Playable(film: details)) { Label("Play", systemImage: "play.fill") }
+                    PlayButton(playable: Playable(film: details))
                         .frame(height: TitleLayout.film, alignment: .top)
                 } else {
                     EpisodePicker(series: details)
@@ -91,12 +91,24 @@ private struct Heading: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(name).font(.title).bold().lineLimit(2).accessibilityAddTraits(.isHeader)
-            Text(facts.isEmpty ? " " : facts.joined(separator: "  ·  ")).font(.caption).foregroundStyle(.secondary)
+            Text(facts.isEmpty ? " " : facts.joined(separator: "  ·  ")).font(.caption).foregroundStyle(
+                .white.opacity(0.85))
             Text(description ?? " ")
                 .font(.callout)
                 .lineLimit(3, reservesSpace: true)
                 .frame(maxWidth: 1100, alignment: .leading)
         }
+    }
+}
+
+private struct PlayButton: View {
+    let playable: Playable
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        NavigationLink(value: playable) { Label("Play", systemImage: "play.fill") }
+            .focused($isFocused)
+            .onAppear { isFocused = true }
     }
 }
 
@@ -109,7 +121,7 @@ private struct EpisodePicker: View {
 
     var body: some View {
         if let season {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 40) {
                 if series.seasons.count > 1 {
                     Menu(season.name) {
                         ForEach(series.seasons) { other in
