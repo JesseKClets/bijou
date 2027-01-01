@@ -1,0 +1,16 @@
+{
+ "meta": {
+  "id": "tt0099785",
+  "type": "movie",
+  "name": "Home Alone",
+  "runtime": "103 min",
+  "releaseInfo": "1990",
+  "imdbRating": "7.8",
+  "genres": [
+   "Comedy",
+   "Family"
+  ],
+  "background": "https://images.metahub.space/background/medium/tt0099785/img",
+  "description": "An eight-year-old troublemaker, mistakenly left home alone, must defend his home against a pair of burglars on Christmas Eve."
+ }
+}

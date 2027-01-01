@@ -11,27 +11,33 @@ struct CatalogScreen: View {
     private let library: AddonLibrary
     @State private var store: CatalogStore
     @State private var attempt = 0
+    @State private var path: NavigationPath
 
     init(place: CatalogRow.Place, library: AddonLibrary) {
         self.library = library
         _store = State(initialValue: CatalogStore(place))
-    }
-
-    /// Cinemeta first, then the user's add-ons.
-    private var addons: [AddonAddress] {
-        [AddonLibrary.cinemeta].compactMap { $0 } + library.list.addons.map(\.address)
+        var path = NavigationPath()
+        // `-film tt0099785` or `-series tt0944947` at launch opens that title, for screenshots.
+        if place == .home {
+            for (key, kind) in [("film", TitleKind.film), ("series", .series)] {
+                if let id = UserDefaults.standard.string(forKey: key) {
+                    path.append(Title(id: id, kind: kind, name: ""))
+                }
+            }
+        }
+        _path = State(initialValue: path)
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             content
-                .navigationDestination(for: Title.self) { title in
+                .navigationDestination(for: Title.self) { TitleScreen(title: $0, library: library) }
+                .navigationDestination(for: Playable.self) { playable in
                     ContentUnavailableView(
-                        title.name, systemImage: title.kind == .film ? "film" : "tv",
-                        description: Text("Title pages come in the next version."))
+                        playable.name, systemImage: "play", description: Text("Playing comes in the next version."))
                 }
         }
-        .task(id: Load(addons: addons, attempt: attempt)) { await store.load(from: addons) }
+        .task(id: Load(addons: library.addresses, attempt: attempt)) { await store.load(from: library.addresses) }
     }
 
     @ViewBuilder private var content: some View {
