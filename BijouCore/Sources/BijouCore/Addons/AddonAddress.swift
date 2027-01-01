@@ -14,7 +14,7 @@ public struct AddonAddress: Sendable, Hashable {
         link.removeAll { $0.isNewline }
         if let scheme = link.range(of: "stremio://", options: [.anchored, .caseInsensitive]) {
             link.replaceSubrange(scheme, with: "https://")
-        } else if !link.contains("://") {
+        } else if link.range(of: "^[A-Za-z][A-Za-z0-9+.-]*://", options: .regularExpression) == nil {
             link = "https://" + link
         }
         if let hash = link.firstIndex(of: "#") { link = String(link[..<hash]) }
@@ -26,7 +26,9 @@ public struct AddonAddress: Sendable, Hashable {
 
         guard let url = URL(string: Self.escapeInvalid(parts.joined(separator: "?"))),
             let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
-            let host = url.host(), host.contains(".") || host.contains(":") || host == "localhost"
+            // Spaces end up as % in the host, so this also stops ordinary sentences.
+            let host = url.host()?.lowercased(), !host.contains("%"), host != "manifest.json",
+            host.contains(".") || host.contains(":") || host == "localhost"
         else { throw Problem.notALink }
         self.url = url
     }

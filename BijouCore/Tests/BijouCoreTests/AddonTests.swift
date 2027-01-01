@@ -16,6 +16,8 @@ import Testing
     ("https://a.test/{\"k\":1}/manifest.json", "https://a.test/%7B%22k%22:1%7D/manifest.json"),
     ("https://a.test/long\nkey/manifest.json", "https://a.test/longkey/manifest.json"),
     ("https://a.test/manifest.json?token=x#top", "https://a.test/manifest.json?token=x"),
+    ("a.test/url=https://b.test/manifest.json", "https://a.test/url=https://b.test/manifest.json"),
+    ("http://Localhost:7000", "http://Localhost:7000/manifest.json"),
     ("http://192.168.1.5:7000/manifest.json", "http://192.168.1.5:7000/manifest.json"),
 ])
 func pastedLinksAreCleanedUp(pasted: String, clean: String) throws {
@@ -23,7 +25,8 @@ func pastedLinksAreCleanedUp(pasted: String, clean: String) throws {
 }
 
 @Test(arguments: [
-    "", "  \n", "hello", "ftp://a.test/manifest.json", "file:///etc/passwd", "https://", "javascript:alert(1)",
+    "", "  \n", "hello", "Not a link.", "manifest.json", "https://configure", "ftp://a.test/manifest.json",
+    "file:///etc/passwd", "https://", "javascript:alert(1)",
 ])
 func otherTextIsRefused(text: String) {
     #expect(throws: AddonAddress.Problem.self) { try AddonAddress(pasted: text) }
