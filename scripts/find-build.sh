@@ -11,11 +11,14 @@ runs() {
     --jq ".[] | select(.event != \"pull_request\") | select($1) | .databaseId"
 }
 
-for id in $(runs '.status != "completed"'); do
+# Assigned first, so an error from GitHub stops the script instead of looking like "no build".
+busy=$(runs '.status != "completed"')
+for id in $busy; do
   echo "Waiting for tv run $id" >&2
   gh run watch "$id" --interval 20 >/dev/null
 done
-for id in $(runs '.conclusion == "success"'); do
+passed=$(runs '.conclusion == "success"')
+for id in $passed; do
   live=$(gh api "repos/{owner}/{repo}/actions/runs/$id/artifacts" \
     --jq '[.artifacts[] | select(.name == "Bijou-tvOS" and (.expired | not))] | length')
   if [[ $live -gt 0 ]]; then
