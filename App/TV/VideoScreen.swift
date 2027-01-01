@@ -1,4 +1,5 @@
 import AVKit
+import BijouCore
 import Combine
 import SwiftUI
 
@@ -8,6 +9,8 @@ struct Video: Identifiable {
     /// Can hold a key. Never show or log it.
     let url: URL
     var headers: [String: String] = [:]
+    /// To remember where the user stopped. Nothing for the sound test.
+    var playable: Playable?
 }
 
 /// Plays one video on the whole screen: in Apple's player, or in our own view if Apple's cannot show the picture.
@@ -15,7 +18,10 @@ struct VideoScreen: View {
     let video: Video
     @StateObject private var player = Player(screen: .system)
     @State private var showsSound = false
+    @State private var shownSound: String?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(WatchStore.self) private var watched
 
     var body: some View {
         ZStack {
@@ -47,18 +53,46 @@ struct VideoScreen: View {
             }
         }
         .ignoresSafeArea()
-        .task { await player.play(video.url, headers: video.headers, name: video.name) }
+        .task {
+            let start = video.playable.flatMap(watched.history.position)
+            await player.play(video.url, headers: video.headers, name: video.name, from: start)
+        }
+        .task {
+            // Now and then, in case the Apple TV loses power.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(15))
+                if !Task.isCancelled { remember() }
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { remember() }
+        }
         .task(id: player.status == .playing ? player.sound : nil) {
-            withAnimation { showsSound = player.status == .playing && player.sound != nil }
+            // Once, and not again after every pause.
+            guard player.status == .playing, player.sound != shownSound else {
+                return withAnimation { showsSound = false }
+            }
+            shownSound = player.sound
+            withAnimation { showsSound = player.sound != nil }
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled else { return }
             withAnimation { showsSound = false }
         }
         .onChange(of: player.status) { _, status in
-            if status == .ended { dismiss() }
+            guard status == .ended else { return }
+            remember(ended: true)
+            dismiss()
         }
-        .onDisappear { player.stop() }
+        .onDisappear {
+            if player.status != .ended { remember() }
+            player.stop()
+        }
         .saysReady("player", showsSound)
+    }
+
+    private func remember(ended: Bool = false) {
+        guard let playable = video.playable else { return }
+        watched.record(playable, position: ended ? player.duration : player.position, duration: player.duration)
     }
 }
 

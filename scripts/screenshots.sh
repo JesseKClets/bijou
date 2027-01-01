@@ -72,6 +72,8 @@ expect 'used again' 410 "$url"
 still "$shots/confirm.png"
 
 page home home -tab home; still "$shots/home.png"
+page continue home -tab home -watched tt0099785; still "$shots/continue.png"
+page resume title -film tt0099785 -watched tt0099785; still "$shots/resume.png"
 page film title -film tt0099785; still "$shots/film.png"
 page series title -series tt0944947; still "$shots/series.png"
 page streams streams -play tt0099785 "${addon[@]}"; still "$shots/streams.png"

@@ -55,6 +55,8 @@ final class Player: ObservableObject {
         // Called from any thread.
         EngineLog.handler = { @Sendable line in log.add(line) }
         guard screen == .system else { return }
+        // tvOS takes the video away when the user leaves the app. It comes back paused, at the same spot.
+        engine.automaticallyRestoresForegroundVideo = true
         engine.$currentAVPlayer.assign(to: &$systemPlayer)
         engine.$videoRoute.map { $0 == .software || $0 == .audio }.removeDuplicates().assign(to: &$drawsOwnPicture)
         engine.$playbackPhase.compactMap(Self.status).removeDuplicates().assign(to: &$status)
@@ -87,7 +89,7 @@ final class Player: ObservableObject {
     }
 
     /// Plays a stream in Apple's player. `url` and `headers` can hold a key.
-    func play(_ url: URL, headers: [String: String], name: String) async {
+    func play(_ url: URL, headers: [String: String], name: String, from start: Double? = nil) async {
         guard !Task.isCancelled else { return }
         Self.log.start(recording: false)
         for secret in [url.absoluteString, url.path(percentEncoded: true)] + headers.values {
@@ -102,7 +104,7 @@ final class Player: ObservableObject {
         options.httpHeaders = headers
         options.matchContentEnabled = Self.matchesContent
         do {
-            try await engine.load(url: url, options: options)
+            try await engine.load(url: url, startPosition: start, options: options)
         } catch is CancellationError {
             // The screen closed.
         } catch {

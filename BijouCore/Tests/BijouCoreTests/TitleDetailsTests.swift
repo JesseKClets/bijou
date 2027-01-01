@@ -13,7 +13,7 @@ private func fixture(_ name: String) throws -> Data {
     #expect(film.facts == ["1990", "103 min", "Comedy, Family", "IMDb 7.8"])
     #expect(film.background != nil)
     #expect(film.seasons.isEmpty)
-    #expect(Playable(film: film).id == "tt0099785")
+    #expect(Playable(film: film.title).id == "tt0099785")
 }
 
 @Test func aSeriesHasSeasonsWithSpecialsLast() throws {
@@ -23,7 +23,7 @@ private func fixture(_ name: String) throws -> Data {
     #expect(second.id == "tt0944947:1:2")
     #expect(second.number == 2)
     #expect(second.released != nil)
-    #expect(Playable(second, of: series).name == "Game of Thrones, Season 1, Episode 2")
+    #expect(Playable(second, of: series.title).name == "Game of Thrones, Season 1, Episode 2")
 }
 
 @Test func strangeEpisodesDoNotCostTheSeries() throws {
@@ -55,4 +55,13 @@ private func fixture(_ name: String) throws -> Data {
 @Test(arguments: [#"{"meta":null}"#, #"{"meta":{}}"#, "{}", #"{"meta":{"id":"a","type":"tv","name":"Live"}}"#])
 func missingDetailsAreAnError(json: String) {
     #expect(throws: (any Error).self) { try TitleDetails(json: Data(json.utf8)) }
+}
+
+@Test func thePosterCanComeFromTheRow() throws {
+    let row = Title(id: "x", kind: .film, name: "Old name", poster: URL(string: "https://a.example/row"))
+    let without = try TitleDetails(json: Data(#"{"meta":{"id":"x","type":"movie","name":"X"}}"#.utf8))
+    #expect(without.title(from: row).poster == row.poster)
+    #expect(without.title(from: row).name == "X")
+    let own = #"{"meta":{"id":"x","type":"movie","name":"X","poster":"https://a.example/own"}}"#
+    #expect(try TitleDetails(json: Data(own.utf8)).title(from: row).poster?.lastPathComponent == "own")
 }
