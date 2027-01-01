@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Does real 5.1 reach the receiver? Plain on purpose.
 struct SoundTestApp: View {
-    enum Screen { case testA, warning, testB }
+    enum Screen { case testA, filmPlayer, warning, testB }
 
     @ObservedObject var player: Player
     @State private var screen = Screen.testA
@@ -12,7 +12,11 @@ struct SoundTestApp: View {
         case .testA:
             ClipScreen(
                 player: player, title: "Sound test A", clips: Clip.all, audio: .standard,
-                extras: [("Sound test B (only if A fails)", { go(.warning) })])
+                extras: [
+                    ("Film player", { go(.filmPlayer) }), ("Sound test B (only if A fails)", { go(.warning) }),
+                ])
+        case .filmPlayer:
+            FilmPlayerTest().onExitCommand { go(.testA) }
         case .warning:
             WarningScreen(start: { go(.testB) }, back: { go(.testA) })
                 .onExitCommand { go(.testA) }
@@ -44,6 +48,25 @@ struct Clip: Identifiable {
     static let untouched = all.filter { $0.id != "dolby-digital-plus" }
 
     var url: URL? { Bundle.main.url(forResource: id, withExtension: "mkv", subdirectory: "Clips") }
+}
+
+/// The same clips in the player that films use.
+private struct FilmPlayerTest: View {
+    @State private var playing: Video?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            Text("Film player").font(.title2).bold()
+            ForEach(Clip.all) { clip in
+                Button {
+                    playing = clip.url.map { Video(name: clip.title, url: $0) }
+                } label: {
+                    Text(clip.title).frame(width: 640)
+                }
+            }
+        }
+        .fullScreenCover(item: $playing) { VideoScreen(video: $0).presentationBackground(.black) }
+    }
 }
 
 private struct ClipScreen: View {

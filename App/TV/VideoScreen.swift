@@ -1,0 +1,160 @@
+import AVKit
+import Combine
+import SwiftUI
+
+struct Video: Identifiable {
+    let id = UUID()
+    let name: String
+    /// Can hold a key. Never show or log it.
+    let url: URL
+    var headers: [String: String] = [:]
+}
+
+/// Plays one video on the whole screen: in Apple's player, or in our own view if Apple's cannot show the picture.
+struct VideoScreen: View {
+    let video: Video
+    @StateObject private var player = Player(screen: .system)
+    @State private var showsSound = false
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ZStack {
+            Color.black
+            if player.status == .failed {
+                ContentUnavailableView {
+                    Label("Can't play this stream", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text("Try another one.")
+                } actions: {
+                    Button("Back") { dismiss() }
+                }
+            } else if player.drawsOwnPicture {
+                OwnPicture(player: player, name: video.name)
+            } else {
+                SystemPlayer(player: player)
+                if player.systemPlayer == nil { ProgressView() }
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if showsSound, let sound = player.sound {
+                Text(sound)
+                    .font(.caption)
+                    .padding(.horizontal, 20).padding(.vertical, 10)
+                    .background(.regularMaterial, in: .capsule)
+                    .padding(60)
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+            }
+        }
+        .ignoresSafeArea()
+        .task { await player.play(video.url, headers: video.headers, name: video.name) }
+        .task(id: player.status == .playing ? player.sound : nil) {
+            withAnimation { showsSound = player.status == .playing && player.sound != nil }
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            withAnimation { showsSound = false }
+        }
+        .onChange(of: player.status) { _, status in
+            if status == .ended { dismiss() }
+        }
+        .onDisappear { player.stop() }
+    }
+}
+
+/// Apple's player screen. It also starts the sound, see "Who owns the audio session" in the engine's guide.
+private struct SystemPlayer: UIViewControllerRepresentable {
+    let player: Player
+
+    @MainActor final class Coordinator { var link: AnyCancellable? }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let controller = AVPlayerViewController()
+        // The engine switches the TV to the right frame rate and HDR itself.
+        controller.appliesPreferredDisplayCriteriaAutomatically = false
+        controller.allowsPictureInPicturePlayback = false
+        // Directly, and not through a SwiftUI update, so it is there before the engine starts to play.
+        context.coordinator.link = player.$systemPlayer.sink { [weak controller] in controller?.player = $0 }
+        return controller
+    }
+
+    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {}
+
+    static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: Coordinator) {
+        coordinator.link = nil
+        controller.player = nil
+    }
+}
+
+/// For formats that Apple's player shows as a black screen. Simple controls: play, pause, and 10 seconds back or on.
+private struct OwnPicture: View {
+    @ObservedObject var player: Player
+    let name: String
+    @State private var touched = Date.now
+    @State private var showsControls = true
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        PlayerSurface(player: player)
+            .overlay(alignment: .bottom) {
+                if showsControls || player.status == .paused { controls }
+            }
+            .focusable()
+            .focused($isFocused)
+            .onAppear {
+                isFocused = true
+                UIApplication.shared.isIdleTimerDisabled = true
+            }
+            .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+            .onTapGesture { toggle() }
+            .onPlayPauseCommand { toggle() }
+            .onMoveCommand { direction in
+                switch direction {
+                case .left: skip(-10)
+                case .right: skip(10)
+                default: touched = .now
+                }
+            }
+            .task(id: touched) {
+                showsControls = true
+                try? await Task.sleep(for: .seconds(4))
+                if !Task.isCancelled { showsControls = false }
+            }
+            .accessibilityLabel(name)
+            .accessibilityValue(player.status == .paused ? "Paused" : "Playing")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAdjustableAction { skip($0 == .increment ? 10 : -10) }
+    }
+
+    private var controls: some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+            VStack(alignment: .leading, spacing: 16) {
+                Label(name, systemImage: player.status == .paused ? "pause.fill" : "play.fill").font(.headline)
+                ProgressView(value: min(player.position, player.duration), total: max(player.duration, 1))
+                HStack {
+                    Text(time(player.position))
+                    Spacer()
+                    Text(time(player.duration))
+                }
+                .font(.caption.monospacedDigit())
+            }
+            .padding(40)
+            .background(.regularMaterial, in: .rect(cornerRadius: 24))
+            .padding(60)
+        }
+    }
+
+    private func time(_ seconds: Double) -> String {
+        Duration.seconds(seconds.isFinite ? max(seconds, 0) : 0).formatted(.time(pattern: .hourMinuteSecond))
+    }
+
+    private func toggle() {
+        touched = .now
+        player.togglePlayPause()
+    }
+
+    private func skip(_ seconds: Double) {
+        touched = .now
+        player.skip(seconds)
+    }
+}

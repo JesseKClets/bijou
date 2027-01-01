@@ -1,6 +1,6 @@
 # Bijou
 
-A media app for Apple TV, and later iPhone. Early work in progress: right now it shows titles, and you can add add-ons. It does not play them yet.
+A media app for Apple TV, and later iPhone. Early work in progress: it shows titles and plays direct links from the add-ons you add. It does not play torrents, and it does not remember where you were yet.
 
 Bijou ships with no stream sources.
 

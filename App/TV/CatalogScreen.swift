@@ -25,6 +25,10 @@ struct CatalogScreen: View {
                 }
             }
         }
+        // `-play tt0099785` opens the streams of that film.
+        if place == .home, let id = UserDefaults.standard.string(forKey: "play") {
+            path.append(Playable(kind: .film, id: id, name: "Home Alone"))
+        }
         _path = State(initialValue: path)
     }
 
@@ -32,10 +36,7 @@ struct CatalogScreen: View {
         NavigationStack(path: $path) {
             content
                 .navigationDestination(for: Title.self) { TitleScreen(title: $0, library: library) }
-                .navigationDestination(for: Playable.self) { playable in
-                    ContentUnavailableView(
-                        playable.name, systemImage: "play", description: Text("Playing comes in the next version."))
-                }
+                .navigationDestination(for: Playable.self) { StreamScreen(playable: $0, library: library) }
         }
         .task(id: Load(addons: library.addresses, attempt: attempt)) { await store.load(from: library.addresses) }
     }
