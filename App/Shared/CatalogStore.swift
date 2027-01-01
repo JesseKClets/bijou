@@ -22,12 +22,14 @@ final class CatalogStore {
 
     init(_ place: CatalogRow.Place) { self.place = place }
 
+    /// Leaving the screen cancels this, and coming back starts a new one. So a cancelled load changes nothing anymore.
     func load() async {
         guard phase != .ready, let address = Self.cinemeta else { return }
         phase = .loading
         rows = []
         do {
             let manifest = try await Self.manifest(at: address)
+            guard !Task.isCancelled else { return }
             let wanted = CatalogRow.rows(of: manifest, at: address, for: place)
             rows = wanted.map { Row(id: $0.id, title: $0.title) }
             // All at once, each shown when it arrives. A broken row disappears.
@@ -36,14 +38,15 @@ final class CatalogStore {
                     group.addTask { (row.id, (try? await Self.titles(at: row.url)) ?? []) }
                 }
                 for await (id, titles) in group {
+                    guard !Task.isCancelled else { return }
                     guard let index = rows.firstIndex(where: { $0.id == id }) else { continue }
                     if titles.isEmpty { rows.remove(at: index) } else { rows[index].titles = titles }
                 }
             }
         } catch {
+            guard !Task.isCancelled else { return }
             rows = []
         }
-        // Left the screen halfway: start again next time.
         guard !Task.isCancelled else { return }
         phase = rows.isEmpty ? .failed : .ready
     }
