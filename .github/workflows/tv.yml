@@ -82,7 +82,9 @@ jobs:
           plutil -p "$app/Info.plist"
           ls "$app" "$app/Frameworks" "$app/Clips"
           [[ $(lipo -archs "$app/BijouTV") == arm64 ]]
-          vtool -show-build "$app/BijouTV" | tee /dev/stderr | grep -q 'platform TVOS$'
+          platform=$(vtool -show-build "$app/BijouTV")
+          echo "$platform"
+          grep -q 'platform TVOS$' <<< "$platform"
           for clip in dolby-digital dolby-digital-plus dts; do test -s "$app/Clips/$clip.mkv"; done
           test -s "$app/Licenses/FFmpeg.txt"
           test -d "$app/Frameworks/AetherLibavcodec.framework"
