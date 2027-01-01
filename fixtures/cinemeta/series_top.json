@@ -1,0 +1,74 @@
+{
+ "metas": [
+  {
+   "id": "tt13918446",
+   "type": "series",
+   "name": "Harry Potter",
+   "poster": "https://images.metahub.space/poster/small/tt13918446/img",
+   "releaseInfo": "2026–",
+   "year": "2026–",
+   "genres": [
+    "Adventure",
+    "Drama",
+    "Fantasy"
+   ],
+   "runtime": "60 min"
+  },
+  {
+   "id": "tt33043892",
+   "type": "series",
+   "name": "Dexter: Resurrection",
+   "poster": "https://images.metahub.space/poster/small/tt33043892/img",
+   "releaseInfo": "2025–",
+   "year": "2025–",
+   "genres": [
+    "Crime",
+    "Drama",
+    "Mystery"
+   ],
+   "runtime": "54 min"
+  },
+  {
+   "id": "tt26598805",
+   "type": "series",
+   "name": "Nocturne",
+   "poster": "https://images.metahub.space/poster/small/tt26598805/img",
+   "releaseInfo": "2026–",
+   "year": "2026–",
+   "genres": [
+    "Crime",
+    "Drama",
+    "Thriller"
+   ],
+   "runtime": "47 min"
+  },
+  {
+   "id": "tt9813792",
+   "type": "series",
+   "name": "From",
+   "poster": "https://images.metahub.space/poster/small/tt9813792/img",
+   "releaseInfo": "2022–",
+   "year": "2022–",
+   "genres": [
+    "Drama",
+    "Fantasy",
+    "Horror"
+   ],
+   "runtime": "51 min"
+  },
+  {
+   "id": "tt8962124",
+   "type": "series",
+   "name": "Emily in Paris",
+   "poster": "https://images.metahub.space/poster/small/tt8962124/img",
+   "releaseInfo": "2020–2026",
+   "year": "2020–2026",
+   "genres": [
+    "Comedy",
+    "Drama",
+    "Romance"
+   ],
+   "runtime": "33 min"
+  }
+ ]
+}

@@ -27,6 +27,10 @@ Bijou is a media app for Apple TV and iPhone. `PLAN.md` holds the plan, the deci
 
 Apple native and minimal. Standard SwiftUI for tvOS, system font, SF Symbols, system materials and the system focus effect. No custom focus rings, badges or brand color. Few words, few rows. Details are in `PLAN.md` under M2.
 
+## Sound
+
+The sound test passed on Jesse's Apple TV and receiver with v0.0.1. Do not change how the sound works without asking him to test again: the AetherEngine version, its load options, the audio session, or the move to `AVPlayerViewController`. The test stays in the app under Settings.
+
 ## Who may do what
 
 - Claude Code leads, and is the only one that merges, tags and releases.
