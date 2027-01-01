@@ -103,7 +103,10 @@ private struct OwnPicture: View {
             .focused($isFocused)
             .onAppear {
                 isFocused = true
-                UIApplication.shared.isIdleTimerDisabled = true
+            }
+            // No screen saver during a film, but a paused one may get it.
+            .onChange(of: player.status, initial: true) { _, status in
+                UIApplication.shared.isIdleTimerDisabled = status != .paused
             }
             .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
             .onTapGesture { toggle() }
@@ -120,6 +123,7 @@ private struct OwnPicture: View {
                 try? await Task.sleep(for: .seconds(4))
                 if !Task.isCancelled { showsControls = false }
             }
+            .accessibilityElement(children: .ignore)
             .accessibilityLabel(name)
             .accessibilityValue(player.status == .paused ? "Paused" : "Playing")
             .accessibilityAddTraits(.isButton)
@@ -130,7 +134,7 @@ private struct OwnPicture: View {
         TimelineView(.periodic(from: .now, by: 0.5)) { _ in
             VStack(alignment: .leading, spacing: 16) {
                 Label(name, systemImage: player.status == .paused ? "pause.fill" : "play.fill").font(.headline)
-                ProgressView(value: min(player.position, player.duration), total: max(player.duration, 1))
+                ProgressView(value: progress)
                 HStack {
                     Text(time(player.position))
                     Spacer()
@@ -144,12 +148,18 @@ private struct OwnPicture: View {
         }
     }
 
+    private var progress: Double {
+        let part = player.position / player.duration
+        return part.isFinite ? min(max(part, 0), 1) : 0
+    }
+
     private func time(_ seconds: Double) -> String {
         Duration.seconds(seconds.isFinite ? max(seconds, 0) : 0).formatted(.time(pattern: .hourMinuteSecond))
     }
 
     private func toggle() {
         touched = .now
+        showsControls = true
         player.togglePlayPause()
     }
 
