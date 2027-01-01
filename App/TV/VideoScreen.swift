@@ -15,6 +15,7 @@ struct VideoScreen: View {
     let video: Video
     @StateObject private var player = Player(screen: .system)
     @State private var showsSound = false
+    @State private var shownSound: String?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -49,7 +50,12 @@ struct VideoScreen: View {
         .ignoresSafeArea()
         .task { await player.play(video.url, headers: video.headers, name: video.name) }
         .task(id: player.status == .playing ? player.sound : nil) {
-            withAnimation { showsSound = player.status == .playing && player.sound != nil }
+            // Once, and not again after every pause.
+            guard player.status == .playing, player.sound != shownSound else {
+                return withAnimation { showsSound = false }
+            }
+            shownSound = player.sound
+            withAnimation { showsSound = player.sound != nil }
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled else { return }
             withAnimation { showsSound = false }

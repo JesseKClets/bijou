@@ -2,8 +2,16 @@ import BijouCore
 import Foundation
 
 enum Fetch {
+    /// Answers can hold keys and links that expire, so they never go to disk or come from a cache.
+    private static let session: URLSession = {
+        URLCache.shared.removeAllCachedResponses()  // versions up to 0.0.5 did use it
+        let settings = URLSessionConfiguration.ephemeral
+        settings.urlCache = nil
+        return URLSession(configuration: settings)
+    }()
+
     static func data(_ url: URL, timeout: TimeInterval = 10) async throws -> Data {
-        let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: timeout))
+        let (data, response) = try await session.data(for: URLRequest(url: url, timeoutInterval: timeout))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return data
     }
