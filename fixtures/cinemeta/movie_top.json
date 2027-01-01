@@ -1,0 +1,71 @@
+{
+ "metas": [
+  {
+   "id": "tt36408401",
+   "type": "movie",
+   "name": "The Further Mis-Adventures of Cliff Booth",
+   "poster": "https://images.metahub.space/poster/small/tt36408401/img",
+   "releaseInfo": "2026",
+   "year": "2026",
+   "genres": [
+    "Action",
+    "Comedy",
+    "Crime"
+   ],
+   "runtime": "143 min"
+  },
+  {
+   "id": "tt18270542",
+   "type": "movie",
+   "name": "Ray Gunn",
+   "poster": "https://images.metahub.space/poster/small/tt18270542/img",
+   "releaseInfo": "2026",
+   "year": "2026",
+   "genres": [
+    "Animation",
+    "Action",
+    "Adventure"
+   ],
+   "runtime": "120 min"
+  },
+  {
+   "id": "tt1160419",
+   "type": "movie",
+   "name": "Dune",
+   "poster": "https://images.metahub.space/poster/small/tt1160419/img",
+   "releaseInfo": "2021",
+   "year": "2021",
+   "genres": [
+    "Action",
+    "Adventure",
+    "Drama"
+   ],
+   "runtime": "155 min"
+  },
+  {
+   "id": "tt38973703",
+   "type": "movie",
+   "name": "En nombre de otro",
+   "poster": "https://images.metahub.space/poster/small/tt38973703/img",
+   "releaseInfo": "2026",
+   "year": "2026",
+   "genres": [
+    "Thriller"
+   ],
+   "runtime": "126 min"
+  },
+  {
+   "id": "tt0099785",
+   "type": "movie",
+   "name": "Home Alone",
+   "poster": "https://images.metahub.space/poster/small/tt0099785/img",
+   "releaseInfo": "1990",
+   "year": "1990",
+   "genres": [
+    "Comedy",
+    "Family"
+   ],
+   "runtime": "103 min"
+  }
+ ]
+}

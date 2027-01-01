@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// M1: does real 5.1 reach the receiver? Plain on purpose.
+/// Does real 5.1 reach the receiver? Plain on purpose.
 struct SoundTestApp: View {
-    enum Screen { case testA, warning, testB, licenses }
+    enum Screen { case testA, warning, testB }
 
     @ObservedObject var player: Player
     @State private var screen = Screen.testA
@@ -12,7 +12,7 @@ struct SoundTestApp: View {
         case .testA:
             ClipScreen(
                 player: player, title: "Sound test A", clips: Clip.all, audio: .standard,
-                extras: [("Sound test B (only if A fails)", { go(.warning) }), ("Licenses", { go(.licenses) })])
+                extras: [("Sound test B (only if A fails)", { go(.warning) })])
         case .warning:
             WarningScreen(start: { go(.testB) }, back: { go(.testA) })
                 .onExitCommand { go(.testA) }
@@ -22,9 +22,6 @@ struct SoundTestApp: View {
                 extras: [("Back to test A", { go(.testA) })]
             )
             .onExitCommand { go(.testA) }
-        case .licenses:
-            LicensesScreen()
-                .onExitCommand { go(.testA) }
         }
     }
 

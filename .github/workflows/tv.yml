@@ -6,11 +6,20 @@ on:
   pull_request:
     paths-ignore: *docs
   workflow_dispatch:
+    inputs:
+      screenshots:
+        description: Only take simulator screenshots of the main screens
+        type: boolean
+        default: false
   workflow_call:  # only by release, when a commit has no build yet
 permissions:
   contents: read
+env:
+  XCODEGEN_VERSION: 2.49.1
+  XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
 jobs:
   clips:
+    if: ${{ !inputs.screenshots }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -28,25 +37,13 @@ jobs:
     needs: clips
     runs-on: xcode-27  # AetherEngine needs Xcode 27, macos-latest does not have it
     timeout-minutes: 30
-    env:
-      XCODEGEN_VERSION: 2.49.1
-      XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: clips
           path: App/TV/Clips
-      - name: Generate the Xcode project
-        run: |
-          set -euo pipefail
-          zip="$RUNNER_TEMP/xcodegen.zip"
-          curl -fsSL --retry 3 -o "$zip" "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
-          echo "$XCODEGEN_SHA256  $zip" | shasum -a 256 -c
-          unzip -q "$zip" -d "$RUNNER_TEMP"
-          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
-          mkdir -p Bijou.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
-          cp Package.resolved Bijou.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
+      - run: scripts/make-project.sh
       - id: xcode
         run: |
           xcodebuild -version
@@ -61,7 +58,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/compiled
-          key: compiled-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.resolved') }}-${{ hashFiles('project.yml', 'App/**/*.swift', 'Player/**') }}
+          key: compiled-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.resolved') }}-${{ hashFiles('project.yml', 'App/**/*.swift', 'Player/**', 'BijouCore/Sources/**') }}
           restore-keys: compiled-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.resolved') }}-
       - name: Build unsigned app
         run: |
@@ -88,9 +85,45 @@ jobs:
           for clip in dolby-digital dolby-digital-plus dts; do test -s "$app/Clips/$clip.mkv"; done
           test -s "$app/Licenses/FFmpeg.txt"
           test -d "$app/Frameworks/AetherLibavcodec.framework"
+          test -s "$app/Assets.car"
           zip -qry Bijou-tvOS.ipa Payload
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Bijou-tvOS
           path: Bijou-tvOS.ipa
           if-no-files-found: error
+
+  # A look at the screens before Jesse installs anything. No proof that it works on a real Apple TV.
+  screenshots:
+    if: ${{ inputs.screenshots }}
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: mkdir -p App/TV/Clips && scripts/make-project.sh
+      - name: Start a simulator
+        run: |
+          sim=$(xcrun simctl list devices available | grep -E '^ +Apple TV 4K' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          echo "SIM=$sim" >> "$GITHUB_ENV"
+          xcrun simctl boot "$sim"  # keeps starting while the app builds
+      - name: Build for the simulator
+        run: |
+          set -euo pipefail
+          xcodebuild -project Bijou.xcodeproj -scheme BijouTV -configuration Debug \
+            -destination "id=$SIM" -derivedDataPath build -onlyUsePackageVersionsFromResolvedFile \
+            ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO build | grep -E 'error|warning: .*App/|BUILD' || true
+          xcrun simctl bootstatus "$SIM" -b | tail -1
+          xcrun simctl install "$SIM" build/Build/Products/Debug-appletvsimulator/BijouTV.app
+      - name: Take screenshots
+        run: |
+          mkdir shots
+          for tab in home films settings; do
+            xcrun simctl launch --terminate-running-process "$SIM" io.github.jesseklets.bijou.tv -tab "$tab"
+            sleep 15
+            xcrun simctl io "$SIM" screenshot "shots/$tab.png"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots
+          path: shots
+          retention-days: 7

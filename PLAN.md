@@ -166,9 +166,9 @@ The style is chosen: **Apple native and minimal**. No design directions to compa
 - Player: `AVPlayerViewController` with the engine's `currentAVPlayer`. If a file is decoded in software and shows no picture there, use the engine's own view; choose by `videoRoute`. A small label with the sound format, like "Dolby 5.1".
 
 To build:
-- [ ] The top bar and a real home screen with Cinemeta titles and posters. This needs the manifest and catalog part of the add-on client, so that part moves here from M3.
-- [ ] Short `design/` notes with the choices above
-- [ ] App icon as a layered tvOS image stack, plus a Top Shelf image
+- [x] The top bar and a real home screen with Cinemeta titles and posters. This needs the manifest and catalog part of the add-on client, so that part moves here from M3.
+- [x] Short `design/` notes with the choices above
+- [x] App icon as a layered tvOS image stack, plus a Top Shelf image
 
 **Gate.** Jesse looks at the first real home screen on his Apple TV.
 

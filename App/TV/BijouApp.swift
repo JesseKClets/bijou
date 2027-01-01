@@ -6,7 +6,7 @@ struct BijouApp: App {
 
     var body: some Scene {
         WindowGroup {
-            SoundTestApp(player: player)
+            RootScreen(player: player)
         }
     }
 }
