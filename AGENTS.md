@@ -6,7 +6,7 @@ Bijou is a media app for Apple TV and iPhone. `PLAN.md` holds the plan, the deci
 
 1. **Small steps.** One slice, one branch, one pull request.
 2. **Fast tests first.** Logic goes in BijouCore and is tested on Linux. Test the real behavior, and include broken input.
-3. **The simulator is not a gate.** In PhoneCam, video tests in the simulator on GitHub were slow and failed for the wrong reasons. Use it only for screenshots of static screens in demo mode, started by hand, with a 15 minute limit.
+3. **The simulator is not a gate.** It shows whether the screens open and look right, never whether something works on a real Apple TV.
 4. **If CI fails twice for the same unclear reason, stop and explain.** Do not keep pushing guesses.
 5. **Be honest about proof.** Always separate "builds", "tested" and "works on Jesse's Apple TV".
 6. **No secrets** in code, fixtures, logs, screenshots or issues. Scrub links in recorded fixtures.
@@ -14,6 +14,16 @@ Bijou is a media app for Apple TV and iPhone. `PLAN.md` holds the plan, the deci
 8. **Write for Jesse.** Short messages, exact commands, one thing to test at a time.
 9. **Pin dependencies** to exact versions. Update on purpose, in a separate pull request, and repeat the sound test when AetherEngine changes.
 10. **Accessible by default:** VoiceOver labels, readable contrast, and respect Reduce Motion.
+
+## How a part is made
+
+1. **Plan:** a short list of what can break, and which test proves it.
+2. **Compile early:** push as soon as the new types and screens exist, and keep writing meanwhile.
+3. **Check:** when the part is ready, start the `tv` build, the `simulator` check and the AGY review at the same time. Collect everything, and fix it in one push.
+4. **Simulator again** only if screens changed. Aim for at most 2 per part. Never two at once.
+5. **Release**, give Jesse the link, and wait for what he finds. His bugs go first.
+
+If a build fails, fix that first. With a question, pick the safest option, tell Jesse which one, and go on. Still ask first about anything that costs money, deletes something or changes the sound.
 
 ## Borders in the code
 
@@ -30,14 +40,16 @@ Apple native and minimal. Standard SwiftUI for tvOS, system font, SF Symbols, sy
 
 ## Sound
 
-The sound test passed on Jesse's Apple TV and receiver with v0.0.1. Do not change how the sound works without asking him to test again: the AetherEngine version, its load options, the audio session, or the move to `AVPlayerViewController`. The test stays in the app under Settings.
+The sound test passed on Jesse's Apple TV and receiver with v0.0.1. Never change how the sound works without asking him to test it on his receiver: the AetherEngine version, its load options, the audio session, or the move to `AVPlayerViewController`. The test stays in the app under Settings.
 
 ## Who may do what
 
 - Claude Code leads, and is the only one that merges, tags and releases.
 - Other agents work in their own branch and worktree, never in files someone else is changing.
 - Never give add-on links, keys or certificates to any AI tool.
-- AGY reviews: one file per `agy -p` call, tell it to use no tools, 5 minutes per file. Check the output, not the exit code.
+- **AGY review:** one per part, `scripts/agy-review.py <base> <branch>`. It gives `gemini-4-neon-high` the whole diff in a throwaway worktree, where it can read the rest of the code. It only reports, and whatever it changes is thrown away. Treat findings as leads.
+  - The script stops AGY after 3 minutes of silence or 20 minutes in total, and tries once more. After two failures, a fresh subagent of Claude reviews the diff. Tell Jesse.
+  - Small parts do not wait for it. Parts that touch the player, sound, storage or concurrency do.
 
 ## Commands
 
@@ -46,10 +58,9 @@ scripts/check-core.sh   # style, swift test and the bijou command, needs Swift 6
 scripts/make-clips.sh && scripts/check-clips.py   # needs ffmpeg and the DejaVu fonts
 ```
 
-The Apple TV app only builds on GitHub Actions (workflow `tv`). `Bijou.xcodeproj` is generated from `project.yml`; never commit it. Swift package versions are pinned in `Package.resolved`, so update that file together with `project.yml`.
+The Apple TV app only builds on GitHub Actions (workflow `tv`). `gh workflow run simulator --ref <branch>` takes screenshots. `Bijou.xcodeproj` is generated from `project.yml`; never commit it. Swift package versions are pinned in `Package.resolved`, so update that file together with `project.yml`.
 
 ## Releasing
 
 1. Raise `MARKETING_VERSION` in `project.yml` in a pull request, and merge it.
-2. Wait for the `tv` build on `main`.
-3. Start the `release` workflow by hand on `main`, or push the tag `v<version>`. It attaches the IPA that `tv` already built for that exact commit. It only builds if there is none.
+2. Start the `release` workflow by hand on `main`, or push the tag `v<version>`. It attaches the IPA that `tv` already built from exactly the same code (the same git tree), also if that was in the pull request. It never uses a build from a fork, and only builds if there is none.
