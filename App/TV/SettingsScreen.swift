@@ -27,10 +27,13 @@ struct SettingsScreen: View {
             .navigationDestination(for: Place.self) { _ in AddonsScreen(library: library) }
         }
         .fullScreenCover(item: $page) { page in
-            switch page {
-            case .soundTest: SoundTestApp(player: player).onDisappear { player.stop() }
-            case .licenses: LicensesScreen()
+            Group {
+                switch page {
+                case .soundTest: SoundTestApp(player: player).onDisappear { player.stop() }
+                case .licenses: LicensesScreen()
+                }
             }
+            .presentationBackground(.black)
         }
     }
 }

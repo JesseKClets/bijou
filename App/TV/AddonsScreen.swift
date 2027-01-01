@@ -25,7 +25,10 @@ struct AddonsScreen: View {
             }
         }
         .navigationTitle("Add-ons")
-        .fullScreenCover(isPresented: $isPairing) { PairingScreen(library: library) }
+        .fullScreenCover(isPresented: $isPairing) {
+            // Without this, the list shines through.
+            PairingScreen(library: library).presentationBackground(.black)
+        }
         .alert(
             removing.map { "Remove \($0.name)?" } ?? "",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
