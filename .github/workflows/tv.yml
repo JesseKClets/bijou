@@ -1,0 +1,84 @@
+name: tv
+on:
+  push:
+    branches: [main]
+    paths-ignore: &docs ['**.md', 'design/**', 'cli/**', 'server/**', LICENSE]
+  pull_request:
+    paths-ignore: *docs
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: Version to put in the app, without the v
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  clips:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends ffmpeg fonts-dejavu-core
+      - run: scripts/make-clips.sh App/TV/Clips
+      - run: scripts/check-clips.py App/TV/Clips
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: clips
+          path: App/TV/Clips
+          if-no-files-found: error
+          retention-days: 7
+  ipa:
+    needs: clips
+    runs-on: xcode-27  # AetherEngine needs Xcode 27, macos-latest does not have it
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ inputs.version }}
+      XCODEGEN_VERSION: 2.49.1
+      XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: clips
+          path: App/TV/Clips
+      - name: Generate the Xcode project
+        run: |
+          set -euo pipefail
+          zip="$RUNNER_TEMP/xcodegen.zip"
+          curl -fsSL --retry 3 -o "$zip" "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $zip" | shasum -a 256 -c
+          unzip -q "$zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+          mkdir -p Bijou.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+          cp Package.resolved Bijou.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
+          xcodebuild -version
+      - name: Build unsigned app
+        run: |
+          set -euo pipefail
+          settings=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= "CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER")
+          [[ -z $VERSION ]] || settings+=("MARKETING_VERSION=$VERSION")
+          xcodebuild -project Bijou.xcodeproj -scheme BijouTV -configuration Release \
+            -destination 'generic/platform=tvOS' -derivedDataPath build \
+            -onlyUsePackageVersionsFromResolvedFile -skipPackagePluginValidation \
+            COMPILER_INDEX_STORE_ENABLE=NO "${settings[@]}" build
+      - name: Package and check the IPA
+        run: |
+          set -euo pipefail
+          mkdir Payload
+          cp -R build/Build/Products/Release-appletvos/BijouTV.app Payload/
+          app=Payload/BijouTV.app
+          plutil -p "$app/Info.plist"
+          ls "$app" "$app/Frameworks" "$app/Clips"
+          [[ $(lipo -archs "$app/BijouTV") == arm64 ]]
+          vtool -show-build "$app/BijouTV" | tee /dev/stderr | grep -q 'platform TVOS$'
+          for clip in dolby-digital dolby-digital-plus dts; do test -s "$app/Clips/$clip.mkv"; done
+          test -s "$app/Licenses/FFmpeg.txt"
+          test -d "$app/Frameworks/AetherLibavcodec.framework"
+          zip -qry Bijou-tvOS.ipa Payload
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Bijou-tvOS
+          path: Bijou-tvOS.ipa
+          if-no-files-found: error

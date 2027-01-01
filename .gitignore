@@ -1,0 +1,19 @@
+# Generated
+*.xcodeproj
+Generated/
+App/TV/Clips/
+build/
+target/
+Payload/
+*.ipa
+
+# Never commit these
+*.p12
+*.mobileprovision
+*.cer
+*.key
+.env*
+*.local
+
+# The full plan with details of the home setup
+PLAN.private.md
