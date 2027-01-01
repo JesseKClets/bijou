@@ -6,12 +6,7 @@ on:
   pull_request:
     paths-ignore: *docs
   workflow_dispatch:
-  workflow_call:
-    inputs:
-      version:
-        description: Version to put in the app, without the v
-        type: string
-        required: true
+  workflow_call:  # only by release, when a commit has no build yet
 permissions:
   contents: read
 jobs:
@@ -34,7 +29,6 @@ jobs:
     runs-on: xcode-27  # AetherEngine needs Xcode 27, macos-latest does not have it
     timeout-minutes: 30
     env:
-      VERSION: ${{ inputs.version }}
       XCODEGEN_VERSION: 2.49.1
       XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
     steps:
@@ -53,16 +47,32 @@ jobs:
           "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
           mkdir -p Bijou.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
           cp Package.resolved Bijou.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
+      - id: xcode
+        run: |
           xcodebuild -version
+          echo "version=$(xcodebuild -version | awk '{print $NF}' | paste -sd- -)" >> "$GITHUB_OUTPUT"
+      - name: Cache Swift packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/packages
+          key: packages-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.resolved') }}
+      # Xcode looks compiled code up by content, so an old cache can only make a build slower, not wrong.
+      - name: Cache compiled code
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/compiled
+          key: compiled-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.resolved') }}-${{ hashFiles('project.yml', 'App/**/*.swift', 'Player/**') }}
+          restore-keys: compiled-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.resolved') }}-
       - name: Build unsigned app
         run: |
           set -euo pipefail
           settings=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= "CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER")
-          [[ -z $VERSION ]] || settings+=("MARKETING_VERSION=$VERSION")
           xcodebuild -project Bijou.xcodeproj -scheme BijouTV -configuration Release \
             -destination 'generic/platform=tvOS' -derivedDataPath build \
+            -clonedSourcePackagesDirPath .cache/packages \
             -onlyUsePackageVersionsFromResolvedFile -skipPackagePluginValidation \
-            COMPILER_INDEX_STORE_ENABLE=NO "${settings[@]}" build
+            COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$PWD/.cache/compiled" \
+            COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES COMPILER_INDEX_STORE_ENABLE=NO "${settings[@]}" build
       - name: Package and check the IPA
         run: |
           set -euo pipefail

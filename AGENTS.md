@@ -37,3 +37,9 @@ scripts/make-clips.sh && scripts/check-clips.py   # needs ffmpeg and the DejaVu 
 ```
 
 The Apple TV app only builds on GitHub Actions (workflow `tv`). `Bijou.xcodeproj` is generated from `project.yml`; never commit it. Swift package versions are pinned in `Package.resolved`, so update that file together with `project.yml`.
+
+## Releasing
+
+1. Raise `MARKETING_VERSION` in `project.yml` in a pull request, and merge it.
+2. Wait for the `tv` build on `main`.
+3. Start the `release` workflow by hand on `main`, or push the tag `v<version>`. It attaches the IPA that `tv` already built for that exact commit. It only builds if there is none.
