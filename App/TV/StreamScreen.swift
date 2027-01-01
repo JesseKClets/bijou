@@ -8,11 +8,19 @@ struct StreamScreen: View {
         let attempt: Int
     }
 
+    private struct Row: Hashable {
+        let addon: AddonAddress
+        /// Nothing for a message.
+        var stream: MediaStream.ID?
+    }
+
     let playable: Playable
     let library: AddonLibrary
     @State private var store = StreamStore()
     @State private var playing: Video?
     @State private var attempt = 0
+    @State private var hasSelected = false
+    @FocusState private var focused: Row?
 
     private var addons: [Addon] {
         #if DEBUG
@@ -72,13 +80,14 @@ struct StreamScreen: View {
         case .waiting:
             ProgressView().frame(maxWidth: .infinity).focusable()
         case .failed:
-            again("\(section.name) did not answer.")
+            again("\(section.name) did not answer.", section)
         case .list(let list) where list.streams.isEmpty && list.torrents > 0:
             again(
-                "\(section.name) only found torrents, and Bijou needs direct links. Set up a debrid service, such as TorBox, on the add-on's website, and add its new link."
+                "\(section.name) only found torrents, and Bijou needs direct links. Set up a debrid service, such as TorBox, on the add-on's website, and add its new link.",
+                section
             )
         case .list(let list) where list.streams.isEmpty:
-            again("\(section.name) found nothing.")
+            again("\(section.name) found nothing.", section)
         case .list(let list):
             ForEach(list.streams) { stream in
                 Button {
@@ -92,11 +101,13 @@ struct StreamScreen: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .focused($focused, equals: Row(addon: section.id, stream: stream.id))
+                .onAppear { selectFirst(Row(addon: section.id, stream: stream.id)) }
             }
         }
     }
 
-    private func again(_ message: String) -> some View {
+    private func again(_ message: String, _ section: StreamStore.Section) -> some View {
         Button(action: retry) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(message)
@@ -104,10 +115,20 @@ struct StreamScreen: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .focused($focused, equals: Row(addon: section.id))
+        .onAppear { selectFirst(Row(addon: section.id)) }
+    }
+
+    /// The first answer gets the focus. What arrives later does not take it away.
+    private func selectFirst(_ row: Row) {
+        guard !hasSelected else { return }
+        hasSelected = true
+        focused = row
     }
 
     private func retry() {
         store.clear()
+        hasSelected = false
         attempt += 1
     }
 

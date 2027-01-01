@@ -153,7 +153,9 @@ jobs:
             "streams -play tt0099785 $addon" "player -play tt0099785 $addon -autoplay YES"; do
             # shellcheck disable=SC2086  # the arguments are separate words on purpose
             xcrun simctl launch --terminate-running-process "$SIM" "$app" ${page#* }
-            sleep 12
+            sleep 7
+            [[ $page != player* ]] || xcrun simctl io "$SIM" screenshot shots/label.png
+            sleep 5
             xcrun simctl io "$SIM" screenshot "shots/${page%% *}.png"
           done
           cut -d'"' -f2- addon.txt | sort | uniq -c
