@@ -2,7 +2,8 @@
 """One AGY review of everything a branch changes, in a throwaway worktree. It only reports.
 
 Usage: scripts/agy-review.py <base> <branch or commit> [output file]
-Stops AGY after 3 minutes of silence or 20 minutes in total, and tries once more.
+Stops AGY after 8 minutes of silence or 20 minutes in total, and tries once more.
+It thinks without showing anything, so if silence was the reason, the second try only has the 20 minutes.
 """
 import json
 import os
@@ -16,7 +17,7 @@ import threading
 import time
 from pathlib import Path
 
-MODEL, SILENCE, TOTAL = "gemini-4-neon-high", 3 * 60, 20 * 60
+MODEL, SILENCE, TOTAL = "gemini-4-neon-high", 8 * 60, 20 * 60
 PROMPT = """Review the change in review.diff. It belongs to this repository, a tvOS 17.4+ app (Swift 6 mode, Xcode 27).
 Read any other file in this folder that you need, to check how the changed code is really used.
 Only report. Do not change files, run commands or use the internet.
@@ -28,7 +29,7 @@ def git(*words):
     return subprocess.run(["git", *words], check=True, capture_output=True, text=True).stdout
 
 
-def attempt(folder, log):
+def attempt(folder, log, silence):
     """Returns the answer, or why there is none."""
     command = ["agy", "--model", MODEL, "--mode", "plan", "--sandbox", "--no-server", "--new-project",
                "--output-format", "stream-json", "-p", PROMPT]
@@ -41,9 +42,9 @@ def attempt(folder, log):
         while True:
             left = TOTAL - (time.monotonic() - start)
             try:
-                line = lines.get(timeout=max(min(SILENCE, left), 0.1))
+                line = lines.get(timeout=max(min(silence, left), 0.1))
             except queue.Empty:
-                problem = "20 minutes in total" if left <= SILENCE else "3 minutes of silence"
+                problem = "too long in total" if left <= silence else "too long silent"
                 break
             if line is None:
                 break
@@ -78,13 +79,16 @@ def main():
         diff = git("diff", f"{base}...{head}", "--", ".", ":!*.png")
         (code / "review.diff").write_text(diff)
         with open(f"{out}.log", "w") as log:
+            silence = SILENCE
             for number in (1, 2):
-                answer, problem, seconds = attempt(code, log)
+                answer, problem, seconds = attempt(code, log, silence)
                 if answer:
                     out.write_text(answer + "\n")
                     print(f"Try {number}: {seconds:.0f} s, {len(diff.splitlines())} lines of diff\n\n{answer}")
                     return 0
                 print(f"Try {number} failed after {seconds:.0f} s: {problem}", flush=True)
+                if problem == "too long silent":
+                    silence = TOTAL
         return 1
     finally:
         # Whatever AGY changed goes away with it.

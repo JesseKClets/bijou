@@ -48,7 +48,7 @@ The sound test passed on Jesse's Apple TV and receiver with v0.0.1. Never change
 - Other agents work in their own branch and worktree, never in files someone else is changing.
 - Never give add-on links, keys or certificates to any AI tool.
 - **AGY review:** one per part, `scripts/agy-review.py <base> <branch>`. It gives `gemini-4-neon-high` the whole diff in a throwaway worktree, where it can read the rest of the code. It only reports, and whatever it changes is thrown away. Treat findings as leads.
-  - The script stops AGY after 3 minutes of silence or 20 minutes in total, and tries once more. After two failures, a fresh subagent of Claude reviews the diff. Tell Jesse.
+  - The script stops AGY after 8 minutes of silence or 20 minutes in total, and tries once more. If silence ever stops it again, remove that limit and keep only the 20 minutes. After two failures, a fresh subagent of Claude reviews the diff. Tell Jesse.
   - Small parts do not wait for it. Parts that touch the player, sound, storage or concurrency do.
 
 ## Commands
