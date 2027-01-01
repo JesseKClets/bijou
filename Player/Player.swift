@@ -1,5 +1,7 @@
 import AetherEngine
-import AVFAudio
+import AVKit
+import BijouCore
+import Combine
 import os
 import SwiftUI
 
@@ -14,31 +16,63 @@ final class Player: ObservableObject {
         case untouched
     }
 
+    enum Screen {
+        /// Only `PlayerSurface` shows the picture.
+        case own
+        /// Apple's `AVPlayerViewController` shows `systemPlayer`, except when `drawsOwnPicture` says it cannot.
+        case system
+    }
+
+    enum Status { case loading, playing, paused, ended, failed }
+
     struct Fact: Identifiable {
         let name: String
         let value: String
         var id: String { name }
     }
 
+    /// The engine's own words, which can contain a link. Only for the sound test, which plays files in the app.
     @Published private(set) var errorText: String?
+    @Published private(set) var status = Status.loading
+    @Published private(set) var systemPlayer: AVPlayer?
+    /// The engine decodes this video itself, and Apple's player would stay black.
+    @Published private(set) var drawsOwnPicture = false
+    /// What the sound in the file is, such as "Dolby 5.1".
+    @Published private(set) var sound: String?
 
     fileprivate let engine = AetherEngine()
-    private let log = PlayerLog()
+    private let screen: Screen
+    private var skipTarget: Double?
+    private var skipping: Task<Void, Never>?
+    private static let log = PlayerLog()
 
-    init() {
-        // There is no AVPlayerViewController to do this, see "Who owns the audio session" in the host guide.
-        engine.nativeAudioSessionActivationEnabled = true
+    init(screen: Screen = .own) {
+        self.screen = screen
+        // AVPlayerViewController does this itself, see "Who owns the audio session" in the host guide.
+        engine.nativeAudioSessionActivationEnabled = screen == .own
         engine.deactivatesAudioSessionOnStop = true
-        let log = log
+        let log = Self.log
         // Called from any thread.
         EngineLog.handler = { @Sendable line in log.add(line) }
+        guard screen == .system else { return }
+        engine.$currentAVPlayer.assign(to: &$systemPlayer)
+        engine.$videoRoute.map { $0 == .software || $0 == .audio }.removeDuplicates().assign(to: &$drawsOwnPicture)
+        engine.$playbackPhase.compactMap(Self.status).removeDuplicates().assign(to: &$status)
+        engine.$audioTracks.combineLatest(engine.$activeAudioTrackIndex, engine.$audioDelivery)
+            .map { tracks, active, delivery in
+                if delivery == .droppedNoPipeline { return "No sound: unknown format" }
+                let track = tracks.first { $0.id == active } ?? tracks.first
+                let label = track.map { SoundFormat.label(codec: $0.codec, channels: $0.channels) }
+                return label?.isEmpty == false ? label : nil
+            }
+            .removeDuplicates().assign(to: &$sound)
     }
 
     func play(_ url: URL, audio: AudioMode) async {
         // Stop was pressed before this began.
         guard !Task.isCancelled else { return }
         errorText = nil
-        log.clear()
+        Self.log.start(recording: true)
         var options = LoadOptions()
         if audio == .untouched {
             options.audioBitstreamPassthroughCodecs = [.ac3, .dts]
@@ -49,6 +83,65 @@ final class Player: ObservableObject {
             // A newer clip replaced this one.
         } catch {
             errorText = error.localizedDescription
+        }
+    }
+
+    /// Plays a stream in Apple's player. `url` and `headers` can hold a key.
+    func play(_ url: URL, headers: [String: String], name: String) async {
+        guard !Task.isCancelled else { return }
+        Self.log.start(recording: false)
+        for secret in [url.absoluteString, url.path(percentEncoded: true)] + headers.values {
+            EngineLog.registerSecret(secret)
+        }
+        let title = AVMutableMetadataItem()
+        title.identifier = .commonIdentifierTitle
+        title.value = name as NSString
+        title.extendedLanguageTag = "und"
+        engine.setExternalMetadata([title])
+        var options = LoadOptions()
+        options.httpHeaders = headers
+        options.matchContentEnabled = Self.matchesContent
+        do {
+            try await engine.load(url: url, options: options)
+        } catch is CancellationError {
+            // The screen closed.
+        } catch {
+            if !Task.isCancelled { status = .failed }
+        }
+    }
+
+    var position: Double { engine.clock.currentTime }
+    var duration: Double { engine.duration }
+
+    func togglePlayPause() { engine.togglePlayPause() }
+
+    func skip(_ seconds: Double) {
+        guard duration > 0 else { return }
+        // From where the last skip goes, so quick presses add up.
+        let target = min(max((skipTarget ?? position) + seconds, 0), duration)
+        skipTarget = target
+        skipping?.cancel()
+        skipping = Task {
+            await engine.seek(to: target)
+            if !Task.isCancelled { skipTarget = nil }
+        }
+    }
+
+    /// Match Content in the Apple TV's settings.
+    private static var matchesContent: Bool {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.first?.windows.first?.avDisplayManager.isDisplayCriteriaMatchingEnabled ?? true
+    }
+
+    /// Nothing for the moments before and after a video.
+    nonisolated private static func status(_ phase: PlaybackPhase) -> Status? {
+        switch phase {
+        case .idle: nil
+        case .loading: .loading
+        case .playing, .seeking, .rebuffering, .stalled: .playing
+        case .paused: .paused
+        case .ended: .ended
+        case .error: .failed
         }
     }
 
@@ -80,7 +173,7 @@ final class Player: ObservableObject {
     }
 
     /// The engine's latest messages about sound.
-    func audioLog() -> [String] { log.lines() }
+    func audioLog() -> [String] { Self.log.lines() }
 }
 
 /// The picture.
@@ -93,13 +186,17 @@ struct PlayerSurface: View {
 }
 
 private final class PlayerLog: Sendable {
-    private let stored = OSAllocatedUnfairLock(initialState: [String]())
+    private struct Stored {
+        var isRecording = false
+        var lines: [String] = []
+    }
+    private let stored = OSAllocatedUnfairLock(initialState: Stored())
 
     func add(_ line: String) {
         guard line.contains("Audio") || line.contains("Passthrough") || line.contains("RemoteIO") else { return }
-        stored.withLock { $0 = ($0 + [line]).suffix(6) }
+        stored.withLock { if $0.isRecording { $0.lines = ($0.lines + [line]).suffix(6) } }
     }
 
-    func clear() { stored.withLock { $0 = [] } }
-    func lines() -> [String] { stored.withLock { $0 } }
+    func start(recording: Bool) { stored.withLock { $0 = Stored(isRecording: recording) } }
+    func lines() -> [String] { stored.withLock { $0.lines } }
 }

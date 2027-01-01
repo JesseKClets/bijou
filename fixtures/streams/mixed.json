@@ -1,0 +1,10 @@
+{"streams":[
+ {"name":"Torrentio\n4k DV | HDR","title":"Some.Film.2160p.mkv\n💾 19.36 GB","infoHash":"0000000000000000000000000000000000000001","fileIdx":0},
+ {"name":"[TB+] Torrentio\n1080p","title":"Some.Film.1080p.DDP5.1.mkv\n💾 8.1 GB","url":"https://addon.example/resolve/KEY/some%20film.mkv","behaviorHints":{"bingeGroup":"x"}},
+ {"name":"Server","description":"At home","title":"old field","url":"http://192.168.1.2:8080/a.mkv","behaviorHints":{"notWebReady":true,"proxyHeaders":{"request":{"User-Agent":"Test"}}}},
+ {"url":"https://addon.example/b.mp4","name":"","behaviorHints":"strange"},
+ {"name":"Trailer","ytId":"abc"},
+ {"name":"Shop","externalUrl":"https://shop.example"},
+ {"name":"Local","url":"file:///etc/passwd"},
+ null, 5
+]}

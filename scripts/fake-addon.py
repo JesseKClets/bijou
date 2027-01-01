@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""A stream add-on on this computer that plays the test clips, for the simulator check.
+
+Usage: scripts/fake-addon.py <clips folder> <port>
+"""
+import json
+import re
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+CLIPS, PORT = Path(sys.argv[1]), int(sys.argv[2])
+MANIFEST = {"id": "test", "version": "1.0.0", "name": "Test add-on", "types": ["movie", "series"],
+            "resources": ["stream"], "idPrefixes": ["tt"], "catalogs": []}
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def do_GET(self):
+        if self.path == "/manifest.json":
+            return self.answer(json.dumps(MANIFEST).encode())
+        if self.path.startswith("/stream/"):
+            streams = [{"name": f"Test\n{clip.stem}", "title": f"{clip.name}\n{clip.stat().st_size // 1024} KB",
+                        "url": f"http://localhost:{PORT}/{clip.name}"} for clip in sorted(CLIPS.glob("*.mkv"))]
+            return self.answer(json.dumps({"streams": streams}).encode())
+        clip = CLIPS / Path(self.path).name
+        if clip.suffix == ".mkv" and clip.is_file():
+            return self.answer(clip.read_bytes(), "video/x-matroska")
+        self.send_error(404)
+
+    do_HEAD = do_GET
+
+    def answer(self, data, kind="application/json"):
+        size, wanted = len(data), re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
+        if wanted:
+            first, last = int(wanted[1]), min(int(wanted[2] or size - 1), size - 1)
+            if first > last:
+                return self.send_error(416)
+            data = data[first:last + 1]
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
+        else:
+            self.send_response(200)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
+
+ThreadingHTTPServer(("", PORT), Handler).serve_forever()

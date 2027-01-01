@@ -43,6 +43,12 @@ public struct Playable: Sendable, Hashable {
     public let id: String
     public let name: String
 
+    public init(kind: TitleKind, id: String, name: String) {
+        self.kind = kind
+        self.id = id
+        self.name = name
+    }
+
     public init(film: TitleDetails) {
         kind = film.kind
         id = film.id
