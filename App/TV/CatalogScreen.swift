@@ -3,10 +3,24 @@ import SwiftUI
 
 /// Rows of posters: Home, Films and Series.
 struct CatalogScreen: View {
+    private struct Load: Hashable {
+        let addons: [AddonAddress]
+        let attempt: Int
+    }
+
+    private let library: AddonLibrary
     @State private var store: CatalogStore
     @State private var attempt = 0
 
-    init(place: CatalogRow.Place) { _store = State(initialValue: CatalogStore(place)) }
+    init(place: CatalogRow.Place, library: AddonLibrary) {
+        self.library = library
+        _store = State(initialValue: CatalogStore(place))
+    }
+
+    /// Cinemeta first, then the user's add-ons.
+    private var addons: [AddonAddress] {
+        [AddonLibrary.cinemeta].compactMap { $0 } + library.list.addons.map(\.address)
+    }
 
     var body: some View {
         NavigationStack {
@@ -17,7 +31,7 @@ struct CatalogScreen: View {
                         description: Text("Title pages come in the next version."))
                 }
         }
-        .task(id: attempt) { await store.load() }
+        .task(id: Load(addons: addons, attempt: attempt)) { await store.load(from: addons) }
     }
 
     @ViewBuilder private var content: some View {

@@ -173,13 +173,12 @@ To build:
 **Gate.** Jesse looks at the first real home screen on his Apple TV.
 
 ### M3: Version 0.1
-Build one slice at a time, each ending in an installable IPA:
-1. The rest of the add-on client in BijouCore, with fixtures, tests and the `bijou` command
-2. Pairing by QR code
-3. Home and title page
-4. Stream list and player: play, pause, seek, back. Repeat the sound test here, because `AVPlayerViewController` starts the sound differently than the M1 test app.
-5. Resume and continue watching
-6. Search
+Build one part at a time. Each ends in a release, and then **stop until Jesse has tried it on his TV**:
+1. Add-ons: the add-on rules in BijouCore with fixtures and tests, the `bijou` command, and pairing by QR code
+2. Title page, with seasons and episodes
+3. Stream list and player: play, pause, seek, back. Repeat the sound test here, because `AVPlayerViewController` starts the sound differently than the sound test.
+4. Resume and continue watching
+5. Search
 
 **Done when** Jesse can go from a fresh install to watching an episode without help, close the app, and resume at the right spot.
 

@@ -7,7 +7,7 @@ private func fixture(_ name: String) throws -> Data {
     return try Data(contentsOf: root.appending(path: name))
 }
 
-private func address(_ text: String) throws -> URL { try #require(URL(string: text)) }
+private func address(_ text: String) throws -> AddonAddress { try AddonAddress(pasted: text) }
 
 private let cinemeta = "https://v3-cinemeta.strem.io/manifest.json"
 

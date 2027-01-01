@@ -21,6 +21,7 @@ Bijou is a media app for Apple TV and iPhone. `PLAN.md` holds the plan, the deci
 - `cli/` is the `bijou` command, a Swift executable on BijouCore.
 - No Rust, except the separate watch party server in M7.
 - `Player/` is the only code that imports AetherEngine.
+- Add-on links can hold keys. They live in the Keychain, and only `AddonAddress.hidden` may be shown, printed or logged.
 - The display name lives in `project.yml` as `APP_DISPLAY_NAME`, nowhere else.
 
 ## Style
