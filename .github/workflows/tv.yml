@@ -117,7 +117,20 @@ jobs:
       - name: Take screenshots
         run: |
           mkdir shots
-          for tab in home films settings; do
+          app=io.github.jesseklets.bijou.tv
+          # One real pairing: read the address, send a link like a phone does, and look at the TV.
+          xcrun simctl launch --console-pty "$SIM" "$app" -tab settings -pair YES > console.txt 2>&1 &
+          for _ in {1..30}; do grep -q PAIRING console.txt && break; sleep 1; done
+          url=$(grep -oE 'PAIRING http[^[:space:]]+' console.txt | head -1 | cut -d' ' -f2)
+          sleep 3; xcrun simctl io "$SIM" screenshot shots/pairing.png
+          curl -sS -m 10 -o page.html -w 'page: %{http_code}\n' "$url"
+          curl -sS -m 10 -o /dev/null -w 'wrong code: %{http_code}\n' "${url%/*}/wrong"
+          curl -sS -m 10 -o /dev/null -w 'bad link: %{http_code}\n' --data-urlencode 'link=hello' "$url"
+          curl -sS -m 10 -o /dev/null -w 'good link: %{http_code}\n' --data-urlencode 'link= stremio://opensubtitles-v3.strem.io/manifest.json' "$url"
+          curl -sS -m 10 -o /dev/null -w 'used again: %{http_code}\n' "$url"
+          cp page.html shots/
+          sleep 6; xcrun simctl io "$SIM" screenshot shots/confirm.png
+          for tab in home settings; do
             xcrun simctl launch --terminate-running-process "$SIM" io.github.jesseklets.bijou.tv -tab "$tab"
             sleep 15
             xcrun simctl io "$SIM" screenshot "shots/$tab.png"

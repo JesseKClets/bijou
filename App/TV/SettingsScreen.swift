@@ -1,25 +1,30 @@
 import SwiftUI
 
 struct SettingsScreen: View {
+    private enum Place: Hashable { case addons }
     private enum Page: String, Identifiable {
         case soundTest, licenses
         var id: Self { self }
     }
 
     @ObservedObject var player: Player
+    let library: AddonLibrary
     @State private var page: Page?
+    @State private var path: [Place] = UserDefaults.standard.bool(forKey: "pair") ? [.addons] : []
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
+                NavigationLink("Add-ons", value: Place.addons)
                 Button("Sound Test") { page = .soundTest }
                 Button("Licenses") { page = .licenses }
                 LabeledContent("Version", value: version)
             }
+            .navigationDestination(for: Place.self) { _ in AddonsScreen(library: library) }
         }
         .fullScreenCover(item: $page) { page in
             switch page {

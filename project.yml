@@ -7,7 +7,7 @@ options:
 settings:
   base:
     APP_DISPLAY_NAME: Bijou   # the only place with the name people see
-    MARKETING_VERSION: 0.0.2  # raise this before a release
+    MARKETING_VERSION: 0.0.3  # raise this before a release
     CURRENT_PROJECT_VERSION: 1  # GitHub fills in its run number
     SWIFT_VERSION: "6.0"
 packages:
@@ -44,6 +44,9 @@ targets:
         UILaunchScreen: {}
         UIRequiredDeviceCapabilities: [arm64]
         UIUserInterfaceStyle: Dark
+        NSLocalNetworkUsageDescription: Lets your phone send an add-on link to your Apple TV.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true  # add-ons on a server at home
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.jesseklets.bijou.tv
