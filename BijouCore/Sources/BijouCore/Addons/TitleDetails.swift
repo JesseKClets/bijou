@@ -15,6 +15,11 @@ public struct TitleDetails: Sendable, Equatable {
 
     public var title: Title { Title(id: id, kind: kind, name: name, poster: poster) }
 
+    /// Some add-ons only send the poster with the row that the title was in.
+    public func title(from row: Title) -> Title {
+        Title(id: id, kind: kind, name: name, poster: poster ?? row.poster)
+    }
+
     public init(json: Data) throws {
         struct Page: Decodable { let meta: TitleDetails }
         self = try JSONDecoder().decode(Page.self, from: json).meta

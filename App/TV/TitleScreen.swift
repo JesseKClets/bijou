@@ -42,10 +42,10 @@ struct TitleScreen: View {
             VStack(alignment: .leading, spacing: 24) {
                 Heading(name: details.name, facts: details.facts, description: details.description)
                 if details.kind == .film {
-                    PlayButton(playable: Playable(film: details.title))
+                    PlayButton(playable: Playable(film: details.title(from: title)))
                         .frame(height: TitleLayout.film, alignment: .top)
                 } else {
-                    EpisodePicker(series: details)
+                    EpisodePicker(series: details, title: details.title(from: title))
                         .frame(height: TitleLayout.series, alignment: .top)
                 }
             }
@@ -122,6 +122,7 @@ private struct PlayButton: View {
 
 private struct EpisodePicker: View {
     let series: TitleDetails
+    let title: Title
     @State private var chosen: Int?
 
     /// The first season, until the user picks one.
@@ -139,7 +140,7 @@ private struct EpisodePicker: View {
                 } else {
                     Text(season.name).font(.headline)
                 }
-                EpisodeRow(series: series, season: season).id(season.number)
+                EpisodeRow(title: title, season: season).id(season.number)
             }
         } else {
             Text("There are no episodes yet.").foregroundStyle(.secondary).focusable()
@@ -148,7 +149,7 @@ private struct EpisodePicker: View {
 }
 
 private struct EpisodeRow: View {
-    let series: TitleDetails
+    let title: Title
     let season: Season
     @FocusState private var focused: Episode.ID?
 
@@ -156,7 +157,7 @@ private struct EpisodeRow: View {
         ScrollView(.horizontal) {
             LazyHStack(alignment: .top, spacing: 40) {
                 ForEach(season.episodes) { episode in
-                    EpisodeCard(series: series, episode: episode).focused($focused, equals: episode.id)
+                    EpisodeCard(title: title, episode: episode).focused($focused, equals: episode.id)
                 }
             }
         }
@@ -171,7 +172,7 @@ private struct EpisodeRow: View {
 private struct EpisodeCard: View {
     private static let width: CGFloat = 400
 
-    let series: TitleDetails
+    let title: Title
     let episode: Episode
     @Environment(WatchStore.self) private var watched
 
@@ -185,7 +186,7 @@ private struct EpisodeCard: View {
     }
 
     var body: some View {
-        NavigationLink(value: Playable(episode, of: series.title)) {
+        NavigationLink(value: Playable(episode, of: title)) {
             WebImage(url: episode.thumbnail) {
                 Rectangle().fill(.quaternary)
                 Image(systemName: "tv").font(.largeTitle).foregroundStyle(.secondary)

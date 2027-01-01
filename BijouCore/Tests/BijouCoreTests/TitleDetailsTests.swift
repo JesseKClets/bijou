@@ -56,3 +56,12 @@ private func fixture(_ name: String) throws -> Data {
 func missingDetailsAreAnError(json: String) {
     #expect(throws: (any Error).self) { try TitleDetails(json: Data(json.utf8)) }
 }
+
+@Test func thePosterCanComeFromTheRow() throws {
+    let row = Title(id: "x", kind: .film, name: "Old name", poster: URL(string: "https://a.example/row"))
+    let without = try TitleDetails(json: Data(#"{"meta":{"id":"x","type":"movie","name":"X"}}"#.utf8))
+    #expect(without.title(from: row).poster == row.poster)
+    #expect(without.title(from: row).name == "X")
+    let own = #"{"meta":{"id":"x","type":"movie","name":"X","poster":"https://a.example/own"}}"#
+    #expect(try TitleDetails(json: Data(own.utf8)).title(from: row).poster?.lastPathComponent == "own")
+}
