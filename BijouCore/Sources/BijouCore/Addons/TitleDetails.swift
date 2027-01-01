@@ -9,8 +9,11 @@ public struct TitleDetails: Sendable, Equatable {
     public let facts: [String]
     public let description: String?
     public let background: URL?
+    public let poster: URL?
     /// Empty for a film. Specials come last.
     public let seasons: [Season]
+
+    public var title: Title { Title(id: id, kind: kind, name: name, poster: poster) }
 
     public init(json: Data) throws {
         struct Page: Decodable { let meta: TitleDetails }
@@ -38,34 +41,32 @@ public struct Episode: Sendable, Equatable, Identifiable {
 }
 
 /// Something that can be played: a film or an episode.
-public struct Playable: Sendable, Hashable {
-    public let kind: TitleKind
+public struct Playable: Sendable, Hashable, Codable {
+    /// What add-ons are asked for.
     public let id: String
-    public let name: String
+    public let title: Title
+    /// Nothing for a film.
+    public let episode: String?
 
-    public init(kind: TitleKind, id: String, name: String) {
-        self.kind = kind
-        self.id = id
-        self.name = name
-    }
+    public var kind: TitleKind { title.kind }
+    public var name: String { [title.name, episode].compactMap { $0 }.joined(separator: ", ") }
 
-    public init(film: TitleDetails) {
-        kind = film.kind
+    public init(film: Title) {
         id = film.id
-        name = film.name
+        title = film
+        episode = nil
     }
 
-    public init(_ episode: Episode, of series: TitleDetails) {
-        kind = series.kind
+    public init(_ episode: Episode, of series: Title) {
         id = episode.id
-        name =
-            "\(series.name), \(episode.season == 0 ? "Special" : "Season \(episode.season), Episode") \(episode.number)"
+        title = series
+        self.episode = "\(episode.season == 0 ? "Special" : "Season \(episode.season), Episode") \(episode.number)"
     }
 }
 
 extension TitleDetails: Decodable {
     private enum Key: String, CodingKey {
-        case id, type, name, runtime, releaseInfo, imdbRating, genres, genre, description, background, videos
+        case id, type, name, runtime, releaseInfo, imdbRating, genres, genre, description, background, poster, videos
     }
 
     public init(from decoder: any Decoder) throws {
@@ -79,6 +80,7 @@ extension TitleDetails: Decodable {
         name = try fields.decode(String.self, forKey: .name)
         description = text(.description)
         background = text(.background).flatMap(URL.init(web:))
+        poster = text(.poster).flatMap(Title.posterURL)
 
         let genres =
             (fields.lenient(LenientList<String>.self, .genres) ?? fields.lenient(LenientList<String>.self, .genre))?

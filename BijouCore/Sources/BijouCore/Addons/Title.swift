@@ -22,7 +22,7 @@ public struct Title: Sendable, Hashable, Identifiable {
     }
 }
 
-extension Title: Decodable {
+extension Title: Codable {
     private enum Key: String, CodingKey { case id, type, name, poster }
     private struct UnknownKind: Error {}
 
@@ -35,8 +35,16 @@ extension Title: Decodable {
         poster = fields.lenient(String.self, .poster).flatMap(Self.posterURL)
     }
 
+    public func encode(to encoder: any Encoder) throws {
+        var fields = encoder.container(keyedBy: Key.self)
+        try fields.encode(id, forKey: .id)
+        try fields.encode(kind, forKey: .type)
+        try fields.encode(name, forKey: .name)
+        try fields.encodeIfPresent(poster?.absoluteString, forKey: .poster)
+    }
+
     /// Cinemeta lists posters of 300x400, which look soft on a TV. The same address has a large one.
-    private static func posterURL(_ text: String) -> URL? {
+    static func posterURL(_ text: String) -> URL? {
         let large = text.replacingOccurrences(
             of: "://images.metahub.space/poster/small/", with: "://images.metahub.space/poster/large/")
         return URL(web: large)

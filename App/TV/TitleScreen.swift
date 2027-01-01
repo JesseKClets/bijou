@@ -42,7 +42,7 @@ struct TitleScreen: View {
             VStack(alignment: .leading, spacing: 24) {
                 Heading(name: details.name, facts: details.facts, description: details.description)
                 if details.kind == .film {
-                    PlayButton(playable: Playable(film: details))
+                    PlayButton(playable: Playable(film: details.title))
                         .frame(height: TitleLayout.film, alignment: .top)
                 } else {
                     EpisodePicker(series: details)
@@ -108,12 +108,15 @@ private struct Heading: View {
 
 private struct PlayButton: View {
     let playable: Playable
+    @Environment(WatchStore.self) private var watched
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        NavigationLink(value: playable) { Label("Play", systemImage: "play.fill") }
-            .focused($isFocused)
-            .onAppear { isFocused = true }
+        NavigationLink(value: playable) {
+            Label(watched.history.position(of: playable) == nil ? "Play" : "Resume", systemImage: "play.fill")
+        }
+        .focused($isFocused)
+        .onAppear { isFocused = true }
     }
 }
 
@@ -170,6 +173,11 @@ private struct EpisodeCard: View {
 
     let series: TitleDetails
     let episode: Episode
+    @Environment(WatchStore.self) private var watched
+
+    private var progress: Double? {
+        watched.history.entries.first { $0.id == episode.id }?.progress
+    }
 
     private var upcoming: String? {
         guard let released = episode.released, !episode.isOut(now: .now) else { return nil }
@@ -177,12 +185,13 @@ private struct EpisodeCard: View {
     }
 
     var body: some View {
-        NavigationLink(value: Playable(episode, of: series)) {
+        NavigationLink(value: Playable(episode, of: series.title)) {
             WebImage(url: episode.thumbnail) {
                 Rectangle().fill(.quaternary)
                 Image(systemName: "tv").font(.largeTitle).foregroundStyle(.secondary)
             }
             .frame(width: Self.width, height: Self.width * 9 / 16)
+            .overlay(alignment: .bottom) { if let progress { WatchedBar(progress: progress) } }
             .clipShape(.rect(cornerRadius: 12))
             .hoverEffect(.highlight)
             Text("\(episode.number). \(episode.name)")

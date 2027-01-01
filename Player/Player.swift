@@ -87,7 +87,7 @@ final class Player: ObservableObject {
     }
 
     /// Plays a stream in Apple's player. `url` and `headers` can hold a key.
-    func play(_ url: URL, headers: [String: String], name: String) async {
+    func play(_ url: URL, headers: [String: String], name: String, from start: Double? = nil) async {
         guard !Task.isCancelled else { return }
         Self.log.start(recording: false)
         for secret in [url.absoluteString, url.path(percentEncoded: true)] + headers.values {
@@ -102,7 +102,7 @@ final class Player: ObservableObject {
         options.httpHeaders = headers
         options.matchContentEnabled = Self.matchesContent
         do {
-            try await engine.load(url: url, options: options)
+            try await engine.load(url: url, startPosition: start, options: options)
         } catch is CancellationError {
             // The screen closed.
         } catch {

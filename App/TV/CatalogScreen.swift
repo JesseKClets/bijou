@@ -8,12 +8,15 @@ struct CatalogScreen: View {
         let attempt: Int
     }
 
+    private let place: CatalogRow.Place
     private let library: AddonLibrary
+    @Environment(WatchStore.self) private var watched
     @State private var store: CatalogStore
     @State private var attempt = 0
     @State private var path: NavigationPath
 
     init(place: CatalogRow.Place, library: AddonLibrary) {
+        self.place = place
         self.library = library
         _store = State(initialValue: CatalogStore(place))
         var path = NavigationPath()
@@ -27,7 +30,7 @@ struct CatalogScreen: View {
         }
         // `-play tt0099785` opens the streams of that film.
         if place == .home, let id = UserDefaults.standard.string(forKey: "play") {
-            path.append(Playable(kind: .film, id: id, name: "Home Alone"))
+            path.append(Playable(film: Title(id: id, kind: .film, name: "Home Alone")))
         }
         _path = State(initialValue: path)
     }
@@ -54,6 +57,9 @@ struct CatalogScreen: View {
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 40) {
+                    if place == .home, !watched.history.unfinished.isEmpty {
+                        ContinueRow(watched: watched)
+                    }
                     if store.rows.isEmpty {
                         PosterRow(title: " ", titles: nil)
                         PosterRow(title: " ", titles: nil)

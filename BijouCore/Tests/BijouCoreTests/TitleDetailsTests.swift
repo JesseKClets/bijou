@@ -13,7 +13,7 @@ private func fixture(_ name: String) throws -> Data {
     #expect(film.facts == ["1990", "103 min", "Comedy, Family", "IMDb 7.8"])
     #expect(film.background != nil)
     #expect(film.seasons.isEmpty)
-    #expect(Playable(film: film).id == "tt0099785")
+    #expect(Playable(film: film.title).id == "tt0099785")
 }
 
 @Test func aSeriesHasSeasonsWithSpecialsLast() throws {
@@ -23,7 +23,7 @@ private func fixture(_ name: String) throws -> Data {
     #expect(second.id == "tt0944947:1:2")
     #expect(second.number == 2)
     #expect(second.released != nil)
-    #expect(Playable(second, of: series).name == "Game of Thrones, Season 1, Episode 2")
+    #expect(Playable(second, of: series.title).name == "Game of Thrones, Season 1, Episode 2")
 }
 
 @Test func strangeEpisodesDoNotCostTheSeries() throws {
