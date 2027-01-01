@@ -13,7 +13,6 @@ struct StreamScreen: View {
     @State private var store = StreamStore()
     @State private var playing: Video?
     @State private var attempt = 0
-    @State private var loaded = 0
 
     private var addons: [Addon] {
         #if DEBUG
@@ -29,8 +28,8 @@ struct StreamScreen: View {
         content
             .toolbar(.hidden, for: .tabBar)
             .task(id: Load(addons: addons.map(\.address), attempt: attempt)) {
-                await store.load(playable, from: addons, again: attempt != loaded)
-                loaded = attempt
+                await store.load(playable, from: addons)
+                guard !Task.isCancelled else { return }
                 #if DEBUG
                     // `-autoplay YES` at launch starts the first stream, for a look at the player.
                     if UserDefaults.standard.bool(forKey: "autoplay"), playing == nil,
@@ -53,7 +52,7 @@ struct StreamScreen: View {
                 } description: {
                     Text("None of your add-ons has streams for this. You can add one in Settings, under Add-ons.")
                 } actions: {
-                    Button("Try Again") { attempt += 1 }
+                    Button("Try Again", action: retry)
                 }
             } else {
                 List {
@@ -98,9 +97,7 @@ struct StreamScreen: View {
     }
 
     private func again(_ message: String) -> some View {
-        Button {
-            attempt += 1
-        } label: {
+        Button(action: retry) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(message)
                 Text("Try Again").font(.caption).foregroundStyle(.secondary)
@@ -109,7 +106,12 @@ struct StreamScreen: View {
         }
     }
 
-    private func play(_ stream: BijouCore.Stream) {
+    private func retry() {
+        store.clear()
+        attempt += 1
+    }
+
+    private func play(_ stream: MediaStream) {
         playing = Video(name: playable.name, url: stream.url, headers: stream.headers)
     }
 }

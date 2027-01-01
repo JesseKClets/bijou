@@ -18,11 +18,19 @@ final class StreamStore {
 
     /// Nothing until it is known which add-ons have streams.
     private(set) var sections: [Section]?
+    /// The newest load. An older one that is still busy changes nothing anymore.
+    private var current: UUID?
+
+    func clear() {
+        current = nil
+        sections = nil
+    }
 
     /// Loads once. Coming back from the player shows the same list.
-    func load(_ playable: Playable, from addons: [Addon], again: Bool) async {
-        guard again || sections == nil else { return }
-        sections = nil
+    func load(_ playable: Playable, from addons: [Addon]) async {
+        guard sections == nil else { return }
+        let mine = UUID()
+        current = mine
         var manifests: [AddonAddress: Manifest] = [:]
         await withTaskGroup(of: (AddonAddress, Manifest?).self) { group in
             for addon in addons {
@@ -30,7 +38,7 @@ final class StreamStore {
             }
             for await (address, manifest) in group { manifests[address] = manifest }
         }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, current == mine else { return }
 
         let found = addons.compactMap { addon -> Section? in
             guard let manifest = manifests[addon.address] else {
@@ -46,12 +54,12 @@ final class StreamStore {
                 group.addTask { (section.id, try? await Fetch.streams(playable, from: section.id)) }
             }
             for await (address, list) in group {
-                guard !Task.isCancelled else { break }
+                guard !Task.isCancelled, current == mine else { break }
                 guard let index = sections?.firstIndex(where: { $0.id == address }) else { continue }
                 sections?[index].answer = list.map { .list($0) } ?? .failed
             }
         }
         // Half a list is not worth keeping.
-        if Task.isCancelled { sections = nil }
+        if Task.isCancelled, current == mine { sections = nil }
     }
 }

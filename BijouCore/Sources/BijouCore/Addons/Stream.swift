@@ -2,7 +2,7 @@ import Foundation
 
 /// Something an add-on found that can be played directly.
 /// The link and the headers can hold a key, so never show or log them.
-public struct Stream: Sendable, Hashable, Identifiable {
+public struct MediaStream: Sendable, Hashable, Identifiable {
     /// The place in the add-on's list.
     public let id: Int
     public let name: String
@@ -14,7 +14,7 @@ public struct Stream: Sendable, Hashable, Identifiable {
 
 /// An add-on's answer, in the add-on's own order.
 public struct StreamList: Sendable, Equatable {
-    public let streams: [Stream]
+    public let streams: [MediaStream]
     /// How many were torrents without a direct link. Bijou cannot play those.
     public let torrents: Int
 
@@ -23,7 +23,7 @@ public struct StreamList: Sendable, Equatable {
         let entries = try JSONDecoder().decode(Page.self, from: json).streams.items
         streams = entries.enumerated().compactMap { index, entry in
             guard let url = entry.url else { return nil }
-            return Stream(id: index, name: entry.name, details: entry.details, url: url, headers: entry.headers)
+            return MediaStream(id: index, name: entry.name, details: entry.details, url: url, headers: entry.headers)
         }
         torrents = entries.count { $0.url == nil && $0.isTorrent }
     }

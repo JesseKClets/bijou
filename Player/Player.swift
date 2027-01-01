@@ -42,6 +42,8 @@ final class Player: ObservableObject {
 
     fileprivate let engine = AetherEngine()
     private let screen: Screen
+    private var skipTarget: Double?
+    private var skipping: Task<Void, Never>?
     private static let log = PlayerLog()
 
     init(screen: Screen = .own) {
@@ -114,9 +116,15 @@ final class Player: ObservableObject {
     func togglePlayPause() { engine.togglePlayPause() }
 
     func skip(_ seconds: Double) {
+        guard duration > 0 else { return }
         // From where the last skip goes, so quick presses add up.
-        let target = (engine.seekTarget ?? position) + seconds
-        Task { await engine.seek(to: min(max(target, 0), max(duration, 0))) }
+        let target = min(max((skipTarget ?? position) + seconds, 0), duration)
+        skipTarget = target
+        skipping?.cancel()
+        skipping = Task {
+            await engine.seek(to: target)
+            if !Task.isCancelled { skipTarget = nil }
+        }
     }
 
     /// Match Content in the Apple TV's settings.
