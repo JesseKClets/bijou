@@ -19,8 +19,9 @@ struct SoundTestApp: View {
         case .testB:
             ClipScreen(
                 player: player, title: "Sound test B: volume down!", clips: Clip.untouched, audio: .untouched,
-                extras: [("Back to test A", { go(.testA) })])
-                .onExitCommand { go(.testA) }
+                extras: [("Back to test A", { go(.testA) })]
+            )
+            .onExitCommand { go(.testA) }
         case .licenses:
             LicensesScreen()
                 .onExitCommand { go(.testA) }
@@ -139,8 +140,11 @@ private struct WarningScreen: View {
         VStack(alignment: .leading, spacing: 36) {
             Label("Turn the Yamaha's volume all the way down first", systemImage: "exclamationmark.triangle.fill")
                 .font(.title2).bold().foregroundStyle(.yellow)
-            Text("If the receiver does not recognize this signal, it plays as LOUD NOISE. That can damage speakers and ears.")
-            Text("""
+            Text(
+                "If the receiver does not recognize this signal, it plays as LOUD NOISE. That can damage speakers and ears."
+            )
+            Text(
+                """
                 1. Turn the volume on the Yamaha all the way down.
                 2. On the Apple TV, open Settings > Video and Audio > Audio Format.
                 3. Turn Change Format off. Turn Continuous Audio Connection off, if it is there.
