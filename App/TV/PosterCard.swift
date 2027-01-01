@@ -44,23 +44,14 @@ private struct Caption: View {
 
 private struct Poster: View {
     let title: Title
-    @State private var image: UIImage?
 
     var body: some View {
-        ZStack {
-            if let image = image ?? title.poster.flatMap(PosterImages.cached) {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                Rectangle().fill(.quaternary)
-                // Until the poster is there, or if there is none.
-                Text(title.name).font(.caption).multilineTextAlignment(.center).padding()
-            }
+        WebImage(url: title.poster) {
+            Rectangle().fill(.quaternary)
+            // Until the poster is there, or if there is none.
+            Text(title.name).font(.caption).multilineTextAlignment(.center).padding()
         }
         .frame(width: PosterSize.width, height: PosterSize.height)
         .clipShape(.rect(cornerRadius: 12))
-        .task(id: title.poster) {
-            guard let url = title.poster else { return }
-            image = await PosterImages.load(url)
-        }
     }
 }

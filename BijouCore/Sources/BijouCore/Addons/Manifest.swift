@@ -1,6 +1,6 @@
 import Foundation
 
-public enum TitleKind: String, Sendable, Hashable {
+public enum TitleKind: String, Sendable, Hashable, Decodable {
     case film = "movie"
     case series
 }

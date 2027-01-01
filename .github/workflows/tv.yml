@@ -44,11 +44,13 @@ jobs:
           name: clips
           path: App/TV/Clips
       - run: scripts/make-project.sh
-      - id: xcode
+      - &xcode
+        id: xcode
         run: |
           xcodebuild -version
           echo "version=$(xcodebuild -version | awk '{print $NF}' | paste -sd- -)" >> "$GITHUB_OUTPUT"
-      - name: Cache Swift packages
+      - &packages
+        name: Cache Swift packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/packages
@@ -101,16 +103,26 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: mkdir -p App/TV/Clips && scripts/make-project.sh
+      - *xcode
       - name: Start a simulator
         run: |
           sim=$(xcrun simctl list devices available | grep -E '^ +Apple TV 4K' | tail -1 | grep -oE '[0-9A-F-]{36}')
           echo "SIM=$sim" >> "$GITHUB_ENV"
           xcrun simctl boot "$sim"  # keeps starting while the app builds
+      - *packages
+      - name: Cache compiled code
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/compiled
+          key: simulator-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.resolved') }}-${{ hashFiles('project.yml', 'App/**/*.swift', 'Player/**', 'BijouCore/Sources/**') }}
+          restore-keys: simulator-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.resolved') }}-
       - name: Build for the simulator
         run: |
           set -euo pipefail
           xcodebuild -project Bijou.xcodeproj -scheme BijouTV -configuration Debug \
-            -destination "id=$SIM" -derivedDataPath build -onlyUsePackageVersionsFromResolvedFile \
+            -destination "id=$SIM" -derivedDataPath build -clonedSourcePackagesDirPath .cache/packages \
+            -onlyUsePackageVersionsFromResolvedFile \
+            COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$PWD/.cache/compiled" \
             ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO build | grep -E 'error|warning: .*App/|BUILD' || true
           xcrun simctl bootstatus "$SIM" -b | tail -1
           xcrun simctl install "$SIM" build/Build/Products/Debug-appletvsimulator/BijouTV.app
@@ -130,10 +142,10 @@ jobs:
           curl -sS -m 10 -o /dev/null -w 'used again: %{http_code}\n' "$url"
           cp page.html shots/
           sleep 6; xcrun simctl io "$SIM" screenshot shots/confirm.png
-          for tab in home settings; do
-            xcrun simctl launch --terminate-running-process "$SIM" io.github.jesseklets.bijou.tv -tab "$tab"
-            sleep 15
-            xcrun simctl io "$SIM" screenshot "shots/$tab.png"
+          for page in "tab home" "film tt0099785" "series tt0944947"; do
+            xcrun simctl launch --terminate-running-process "$SIM" "$app" "-${page% *}" "${page#* }"
+            sleep 12
+            xcrun simctl io "$SIM" screenshot "shots/${page% *}.png"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

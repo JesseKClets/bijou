@@ -1,0 +1,72 @@
+{
+ "meta": {
+  "id": "tt0944947",
+  "type": "series",
+  "name": "Game of Thrones",
+  "runtime": "57 min",
+  "releaseInfo": "2011–2019",
+  "imdbRating": "9.2",
+  "genres": [
+   "Drama",
+   "Fantasy"
+  ],
+  "background": "https://images.metahub.space/background/medium/tt0944947/img",
+  "description": "Nine noble families vie for control of Westeros and the Iron Throne, while an ancient threat beyond The Wall begins to stir.",
+  "videos": [
+   {
+    "id": "tt0944947:0:1",
+    "name": "Inside Game of Thrones",
+    "season": 0,
+    "number": 1,
+    "episode": 1,
+    "released": "2010-12-06T05:00:00.000Z",
+    "thumbnail": "https://episodes.metahub.space/tt0944947/0/1/w780.jpg"
+   },
+   {
+    "id": "tt0944947:0:2",
+    "name": "15-Minute Preview",
+    "season": 0,
+    "number": 2,
+    "episode": 2,
+    "released": "2011-04-04T05:00:00.000Z",
+    "thumbnail": "https://episodes.metahub.space/tt0944947/0/2/w780.jpg"
+   },
+   {
+    "id": "tt0944947:1:1",
+    "name": "Winter Is Coming",
+    "season": 1,
+    "number": 1,
+    "episode": 1,
+    "released": "2011-04-18T05:00:00.000Z",
+    "thumbnail": "https://episodes.metahub.space/tt0944947/1/1/w780.jpg"
+   },
+   {
+    "id": "tt0944947:1:2",
+    "name": "The Kingsroad",
+    "season": 1,
+    "number": 2,
+    "episode": 2,
+    "released": "2011-04-25T05:00:00.000Z",
+    "thumbnail": "https://episodes.metahub.space/tt0944947/1/2/w780.jpg"
+   },
+   {
+    "id": "tt0944947:2:1",
+    "name": "The North Remembers",
+    "season": 2,
+    "number": 1,
+    "episode": 1,
+    "released": "2012-04-02T05:00:00.000Z",
+    "thumbnail": "https://episodes.metahub.space/tt0944947/2/1/w780.jpg"
+   },
+   {
+    "id": "tt0944947:2:2",
+    "name": "The Night Lands",
+    "season": 2,
+    "number": 2,
+    "episode": 2,
+    "released": "2012-04-09T05:00:00.000Z",
+    "thumbnail": "https://episodes.metahub.space/tt0944947/2/2/w780.jpg"
+   }
+  ]
+ }
+}

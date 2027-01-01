@@ -1,0 +1,128 @@
+import Foundation
+
+/// Everything the title page shows.
+public struct TitleDetails: Sendable, Equatable {
+    public let id: String
+    public let kind: TitleKind
+    public let name: String
+    /// Short facts for one line, such as the year and the length.
+    public let facts: [String]
+    public let description: String?
+    public let background: URL?
+    /// Empty for a film. Specials come last.
+    public let seasons: [Season]
+
+    public init(json: Data) throws {
+        struct Page: Decodable { let meta: TitleDetails }
+        self = try JSONDecoder().decode(Page.self, from: json).meta
+    }
+}
+
+public struct Season: Sendable, Equatable, Identifiable {
+    public let number: Int
+    public let episodes: [Episode]
+    public var id: Int { number }
+    public var name: String { number == 0 ? "Specials" : "Season \(number)" }
+}
+
+public struct Episode: Sendable, Equatable, Identifiable {
+    /// What add-ons are asked for, such as `tt0944947:1:2`.
+    public let id: String
+    public let season: Int
+    public let number: Int
+    public let name: String
+    public let thumbnail: URL?
+    public let released: Date?
+
+    public func isOut(now: Date) -> Bool { released.map { $0 <= now } ?? true }
+}
+
+/// Something that can be played: a film or an episode.
+public struct Playable: Sendable, Hashable {
+    public let kind: TitleKind
+    public let id: String
+    public let name: String
+
+    public init(film: TitleDetails) {
+        kind = film.kind
+        id = film.id
+        name = film.name
+    }
+
+    public init(_ episode: Episode, of series: TitleDetails) {
+        kind = series.kind
+        id = episode.id
+        name =
+            "\(series.name), \(episode.season == 0 ? "Special" : "Season \(episode.season), Episode") \(episode.number)"
+    }
+}
+
+extension TitleDetails: Decodable {
+    private enum Key: String, CodingKey {
+        case id, type, name, runtime, releaseInfo, imdbRating, genres, genre, description, background, videos
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: Key.self)
+        func text(_ key: Key) -> String? {
+            let value = fields.lenient(LenientText.self, key)?.value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return value.flatMap { $0.isEmpty ? nil : $0 }
+        }
+        id = try fields.decode(String.self, forKey: .id)
+        kind = try fields.decode(TitleKind.self, forKey: .type)
+        name = try fields.decode(String.self, forKey: .name)
+        description = text(.description)
+        background = text(.background).flatMap(URL.init(web:))
+
+        let genres =
+            (fields.lenient(LenientList<String>.self, .genres) ?? fields.lenient(LenientList<String>.self, .genre))?
+            .items ?? []
+        facts = [
+            text(.releaseInfo), text(.runtime), genres.isEmpty ? nil : genres.prefix(3).joined(separator: ", "),
+            text(.imdbRating).map { "IMDb \($0)" },
+        ].compactMap { $0 }
+
+        var seen = Set<String>()
+        let episodes = (fields.lenient(LenientList<Episode>.self, .videos)?.items ?? [])
+            .filter { seen.insert($0.id).inserted }
+        seasons =
+            kind == .film
+            ? []
+            : Dictionary(grouping: episodes, by: \.season)
+                .map { Season(number: $0, episodes: $1.sorted { $0.number < $1.number }) }
+                .sorted { ($0.number == 0 ? .max : $0.number) < ($1.number == 0 ? .max : $1.number) }
+    }
+}
+
+extension Episode: Decodable {
+    private enum Key: String, CodingKey { case id, name, title, season, number, episode, thumbnail, released }
+    private struct NoNumber: Error {}
+
+    public init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: Key.self)
+        func number(_ key: Key) -> Int? { fields.lenient(LenientText.self, key).flatMap { Int($0.value) } }
+        func text(_ key: Key) -> String? {
+            fields.lenient(String.self, key).flatMap { $0.isEmpty ? nil : $0 }
+        }
+        id = try fields.decode(String.self, forKey: .id)
+        season = number(.season) ?? 1
+        guard let episode = number(.episode) ?? number(.number) else { throw NoNumber() }
+        self.number = episode
+        name = text(.name) ?? text(.title) ?? "Episode \(episode)"
+        thumbnail = text(.thumbnail).flatMap(URL.init(web:))
+        released = text(.released).flatMap(Self.date)
+    }
+
+    private static func date(_ text: String) -> Date? {
+        (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+            ?? (try? Date(text, strategy: .iso8601))
+    }
+}
+
+extension URL {
+    /// Only addresses on the web, never files on the device.
+    init?(web text: String) {
+        guard let url = URL(string: text), ["https", "http"].contains(url.scheme?.lowercased()) else { return nil }
+        self = url
+    }
+}

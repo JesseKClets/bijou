@@ -10,6 +10,10 @@ final class AddonLibrary {
     static let cinemeta = try? AddonAddress(pasted: "https://v3-cinemeta.strem.io/manifest.json")
 
     private(set) var list = AddonList()
+
+    /// Everyone to ask: Cinemeta first, then the user's add-ons.
+    var addresses: [AddonAddress] { [Self.cinemeta].compactMap { $0 } + list.addons.map(\.address) }
+
     /// Until the saved add-ons are read, nothing may be saved over them.
     private var isLoaded = false
 

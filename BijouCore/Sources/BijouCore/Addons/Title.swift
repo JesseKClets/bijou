@@ -7,6 +7,13 @@ public struct Title: Sendable, Hashable, Identifiable {
     public let name: String
     public let poster: URL?
 
+    public init(id: String, kind: TitleKind, name: String, poster: URL? = nil) {
+        self.id = id
+        self.kind = kind
+        self.name = name
+        self.poster = poster
+    }
+
     /// The usable titles of a catalog response, each once.
     public static func list(json: Data) throws -> [Title] {
         struct Page: Decodable { let metas: LenientList<Title> }
@@ -32,7 +39,6 @@ extension Title: Decodable {
     private static func posterURL(_ text: String) -> URL? {
         let large = text.replacingOccurrences(
             of: "://images.metahub.space/poster/small/", with: "://images.metahub.space/poster/large/")
-        guard let url = URL(string: large), url.scheme == "https" || url.scheme == "http" else { return nil }
-        return url
+        return URL(web: large)
     }
 }
