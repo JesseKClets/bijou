@@ -24,3 +24,4 @@ struct RootScreen: View {
         }
     }
 }
+let broken: Int = "on purpose"
