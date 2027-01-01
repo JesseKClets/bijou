@@ -223,7 +223,7 @@ Sync between devices through the same server, Trakt, browsing the TorBox library
 - Images: icon, Top Shelf and background drafts
 - Screen recordings of bugs, which Jesse can upload to Gemini himself
 
-**How to call it.** Run `agy -p "<task and file contents>"` on the server. Send one file per call as the `-p` argument, tell it to use no tools, and allow 5 minutes per file. It can exit with code 0 without an answer, so **check the output, never trust the exit code.**
+**How to call it.** One review per part with `scripts/agy-review.py`. The rules are in `AGENTS.md`.
 
 **Rules**
 - One agent per part of the code at a time. Never two agents in the same files.
@@ -238,7 +238,7 @@ Keep `AGENTS.md` well under 24,000 bytes, AGY cuts off anything longer.
 
 1. **Small steps.** One slice, one branch, one pull request.
 2. **Fast tests first.** Logic goes in BijouCore and is tested on Linux. Test the real behavior, and include broken input.
-3. **The simulator is not a gate.** In PhoneCam, video tests in the simulator on GitHub were slow and failed for the wrong reasons. Use it only for screenshots of static screens in demo mode, started by hand, with a 15 minute limit.
+3. **The simulator is not a gate.** It shows whether the screens open and look right, never whether something works on a real Apple TV.
 4. **If CI fails twice for the same unclear reason, stop and explain.** Do not keep pushing guesses.
 5. **Be honest about proof.** Always separate "builds", "tested" and "works on Jesse's Apple TV".
 6. **No secrets** in code, fixtures, logs, screenshots or issues. Scrub links in recorded fixtures.

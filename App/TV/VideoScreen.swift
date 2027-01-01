@@ -58,6 +58,7 @@ struct VideoScreen: View {
             if status == .ended { dismiss() }
         }
         .onDisappear { player.stop() }
+        .saysReady("player", showsSound)
     }
 }
 

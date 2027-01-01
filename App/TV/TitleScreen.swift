@@ -20,6 +20,11 @@ struct TitleScreen: View {
             .background { background }
             .toolbar(.hidden, for: .tabBar)
             .task(id: attempt) { await load() }
+            .saysReady("title", isReady)
+    }
+
+    private var isReady: Bool {
+        if case .ready = phase { true } else { false }
     }
 
     @ViewBuilder private var content: some View {

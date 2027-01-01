@@ -39,6 +39,7 @@ struct CatalogScreen: View {
                 .navigationDestination(for: Playable.self) { StreamScreen(playable: $0, library: library) }
         }
         .task(id: Load(addons: library.addresses, attempt: attempt)) { await store.load(from: library.addresses) }
+        .saysReady("home", store.phase == .ready)
     }
 
     @ViewBuilder private var content: some View {

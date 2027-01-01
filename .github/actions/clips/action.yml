@@ -1,0 +1,23 @@
+name: Test clips
+description: The surround test clips, made once for each version of scripts/make-clips.sh. Uploads them as clips.
+runs:
+  using: composite
+  steps:
+    - id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: App/TV/Clips
+        key: clips-${{ hashFiles('scripts/make-clips.sh') }}
+    # Only clips that pass the check end up in the cache, because a failed job saves nothing.
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends ffmpeg fonts-dejavu-core
+        scripts/make-clips.sh App/TV/Clips
+        scripts/check-clips.py App/TV/Clips
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: clips
+        path: App/TV/Clips
+        if-no-files-found: error
+        retention-days: 7
