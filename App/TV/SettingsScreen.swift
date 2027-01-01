@@ -20,7 +20,6 @@ struct SettingsScreen: View {
                 Button("Licenses") { page = .licenses }
                 LabeledContent("Version", value: version)
             }
-            .navigationTitle("Settings")
         }
         .fullScreenCover(item: $page) { page in
             switch page {
