@@ -55,6 +55,8 @@ final class Player: ObservableObject {
         // Called from any thread.
         EngineLog.handler = { @Sendable line in log.add(line) }
         guard screen == .system else { return }
+        // tvOS takes the video away when the user leaves the app. It comes back paused, at the same spot.
+        engine.automaticallyRestoresForegroundVideo = true
         engine.$currentAVPlayer.assign(to: &$systemPlayer)
         engine.$videoRoute.map { $0 == .software || $0 == .audio }.removeDuplicates().assign(to: &$drawsOwnPicture)
         engine.$playbackPhase.compactMap(Self.status).removeDuplicates().assign(to: &$status)
