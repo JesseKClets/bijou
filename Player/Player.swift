@@ -35,6 +35,8 @@ final class Player: ObservableObject {
     }
 
     func play(_ url: URL, audio: AudioMode) async {
+        // Stop was pressed before this began.
+        guard !Task.isCancelled else { return }
         errorText = nil
         log.clear()
         var options = LoadOptions()
@@ -66,9 +68,13 @@ final class Player: ObservableObject {
             Fact(name: "Engine route", value: "\(engine.videoRoute)"),
             Fact(name: "Audio delivery", value: engine.audioDelivery.rawValue),
             Fact(name: "Audio pipeline", value: engine.activeAudioDecoder ?? "-"),
-            Fact(name: "Audio in file", value: track.map { "\($0.codec), \($0.channels) ch, \($0.channelLayout ?? "?")" } ?? "-"),
+            Fact(
+                name: "Audio in file",
+                value: track.map { "\($0.codec), \($0.channels) ch, \($0.channelLayout ?? "?")" } ?? "-"),
             Fact(name: "tvOS output", value: outputs.isEmpty ? "none" : outputs.joined(separator: ", ")),
-            Fact(name: "tvOS channels", value: "\(session.outputNumberOfChannels) now, \(session.maximumOutputNumberOfChannels) max"),
+            Fact(
+                name: "tvOS channels",
+                value: "\(session.outputNumberOfChannels) now, \(session.maximumOutputNumberOfChannels) max"),
             Fact(name: "tvOS sample rate", value: "\(Int(session.sampleRate)) Hz"),
         ]
     }

@@ -19,8 +19,9 @@ struct SoundTestApp: View {
         case .testB:
             ClipScreen(
                 player: player, title: "Sound test B: volume down!", clips: Clip.untouched, audio: .untouched,
-                extras: [("Back to test A", { go(.testA) })])
-                .onExitCommand { go(.testA) }
+                extras: [("Back to test A", { go(.testA) })]
+            )
+            .onExitCommand { go(.testA) }
         case .licenses:
             LicensesScreen()
                 .onExitCommand { go(.testA) }
@@ -57,6 +58,7 @@ private struct ClipScreen: View {
 
     @State private var playing: String?
     @State private var missing: String?
+    @State private var start: Task<Void, Never>?
 
     var body: some View {
         HStack(alignment: .top, spacing: 60) {
@@ -66,6 +68,7 @@ private struct ClipScreen: View {
                     wideButton(clip.title) { play(clip) }
                 }
                 wideButton("Stop") {
+                    start?.cancel()
                     playing = nil
                     player.stop()
                 }
@@ -80,7 +83,7 @@ private struct ClipScreen: View {
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .background(.black)
                     .accessibilityLabel("Test picture")
-                Text(playing.map { "Playing: \($0)" } ?? "Choose a clip. Press it again to replay.")
+                Text(status)
                     .font(.headline)
                 if let problem = missing ?? player.errorText {
                     Text(problem).foregroundStyle(.red)
@@ -92,6 +95,12 @@ private struct ClipScreen: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .onDisappear { start?.cancel() }
+    }
+
+    private var status: String {
+        guard let playing, player.errorText == nil else { return "Choose a clip. Press it again to replay." }
+        return "Playing: \(playing)"
     }
 
     private func wideButton(_ title: String, action: @escaping () -> Void) -> some View {
@@ -105,7 +114,8 @@ private struct ClipScreen: View {
         }
         missing = nil
         playing = clip.title
-        Task { await player.play(url, audio: audio) }
+        start?.cancel()
+        start = Task { await player.play(url, audio: audio) }
     }
 }
 
@@ -139,8 +149,11 @@ private struct WarningScreen: View {
         VStack(alignment: .leading, spacing: 36) {
             Label("Turn the Yamaha's volume all the way down first", systemImage: "exclamationmark.triangle.fill")
                 .font(.title2).bold().foregroundStyle(.yellow)
-            Text("If the receiver does not recognize this signal, it plays as LOUD NOISE. That can damage speakers and ears.")
-            Text("""
+            Text(
+                "If the receiver does not recognize this signal, it plays as LOUD NOISE. That can damage speakers and ears."
+            )
+            Text(
+                """
                 1. Turn the volume on the Yamaha all the way down.
                 2. On the Apple TV, open Settings > Video and Audio > Audio Format.
                 3. Turn Change Format off. Turn Continuous Audio Connection off, if it is there.

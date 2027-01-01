@@ -4,7 +4,7 @@ Generated/
 App/TV/Clips/
 build/
 .cache/
-target/
+.build/
 Payload/
 *.ipa
 
