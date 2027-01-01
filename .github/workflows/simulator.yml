@@ -1,0 +1,80 @@
+# A look at the screens before Jesse installs anything. No proof that it works on a real Apple TV.
+name: simulator
+on:
+  workflow_dispatch:
+  pull_request:  # TEMPORARY, until this file is on main
+  push:
+    branches: [main]  # only builds, so that new branches find compiled packages in the cache
+    paths: [Package.resolved]
+permissions:
+  contents: read
+# Never two at once.
+concurrency: simulator
+env:
+  XCODEGEN_VERSION: 2.49.1
+  XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+jobs:
+  clips:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/clips
+  app:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: mkdir -p App/TV/Clips && scripts/make-project.sh  # the clips come from the test add-on here
+      - uses: ./.github/actions/xcode-cache
+        with:
+          kind: simulator
+      - name: Build for the simulator
+        run: |
+          xcodebuild -project Bijou.xcodeproj -scheme BijouTV -configuration Debug \
+            -destination 'generic/platform=tvOS Simulator' -derivedDataPath build \
+            -clonedSourcePackagesDirPath .cache/packages -onlyUsePackageVersionsFromResolvedFile \
+            COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$PWD/.cache/compiled" \
+            ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 \
+            || { grep -E 'error:|BUILD' build.log || tail -30 build.log; exit 1; }
+          grep -E 'warning: .*App/|BUILD' build.log
+          tar -C build/Build/Products/Debug-appletvsimulator -czf app.tgz BijouTV.app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: simulator-app
+          path: app.tgz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  # Starts together with the build, because starting a simulator takes long and slows a build down.
+  screenshots:
+    if: github.event_name != 'push'
+    runs-on: xcode-27
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write  # to stop this run when the real build fails
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start a simulator
+        run: |
+          sim=$(xcrun simctl list devices available | grep -E '^ +Apple TV 4K' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          echo "SIM=$sim" >> "$GITHUB_ENV"
+          xcrun simctl boot "$sim"
+      - name: Wait for the simulator and the app
+        run: |
+          xcrun simctl bootstatus "$SIM" -b | tail -1
+          scripts/wait-for-app.sh
+          tar -xzf app.tgz
+          xcrun simctl install "$SIM" BijouTV.app
+      - run: scripts/screenshots.sh shots clips
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots
+          path: shots
+          retention-days: 7

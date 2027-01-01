@@ -6,11 +6,6 @@ on:
   pull_request:
     paths-ignore: *docs
   workflow_dispatch:
-    inputs:
-      screenshots:
-        description: Only take simulator screenshots of the main screens
-        type: boolean
-        default: false
   workflow_call:  # only by release, when a commit has no build yet
 permissions:
   contents: read
@@ -18,23 +13,42 @@ env:
   XCODEGEN_VERSION: 2.49.1
   XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
 jobs:
+  # After a merge: was exactly this code already built and tested in the pull request? Then there is nothing to build.
+  find:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      build: ${{ steps.find.outputs.build }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: find
+        env:
+          PACKAGES: ${{ hashFiles('Package.resolved') }}
+        run: |
+          run=$(scripts/find-build.sh "$GITHUB_SHA")
+          # New branches can only use the cache of main, so new packages are built here once.
+          cached=$(gh cache list --ref refs/heads/main --key compiled- --limit 100 --json key --jq '.[].key')
+          if [[ -n $run ]] && grep -qF -- "-$PACKAGES-" <<< "$cached"; then
+            echo "Already built by tv run $run"
+            echo "build=no" >> "$GITHUB_OUTPUT"
+          fi
   clips:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends ffmpeg fonts-dejavu-core
-      - run: scripts/make-clips.sh App/TV/Clips
-      - run: scripts/check-clips.py App/TV/Clips
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: clips
-          path: App/TV/Clips
-          if-no-files-found: error
-          retention-days: 7
+      - uses: ./.github/actions/clips
   ipa:
-    if: ${{ !inputs.screenshots }}
-    needs: clips
+    needs: [find, clips]
+    # If looking for an earlier build fails, just build.
+    if: ${{ !cancelled() && needs.clips.result == 'success' && needs.find.outputs.build != 'no' }}
     runs-on: xcode-27  # AetherEngine needs Xcode 27, macos-latest does not have it
     timeout-minutes: 30
     steps:
@@ -44,24 +58,9 @@ jobs:
           name: clips
           path: App/TV/Clips
       - run: scripts/make-project.sh
-      - &xcode
-        id: xcode
-        run: |
-          xcodebuild -version
-          echo "version=$(xcodebuild -version | awk '{print $NF}' | paste -sd- -)" >> "$GITHUB_OUTPUT"
-      - &packages
-        name: Cache Swift packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: ./.github/actions/xcode-cache
         with:
-          path: .cache/packages
-          key: packages-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.resolved') }}
-      # Xcode looks compiled code up by content, so an old cache can only make a build slower, not wrong.
-      - name: Cache compiled code
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/compiled
-          key: compiled-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.resolved') }}-${{ hashFiles('project.yml', 'App/**/*.swift', 'Player/**', 'BijouCore/Sources/**') }}
-          restore-keys: compiled-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.resolved') }}-
+          kind: compiled
       - name: Build unsigned app
         run: |
           set -euo pipefail
@@ -89,95 +88,10 @@ jobs:
           test -d "$app/Frameworks/AetherLibavcodec.framework"
           test -s "$app/Assets.car"
           zip -qry Bijou-tvOS.ipa Payload
+          echo "TREE=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_ENV"
+      # The name says exactly which code is inside, see scripts/find-build.sh.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Bijou-tvOS
+          name: Bijou-tvOS-${{ env.TREE }}
           path: Bijou-tvOS.ipa
           if-no-files-found: error
-
-  # A look at the screens before Jesse installs anything. No proof that it works on a real Apple TV.
-  screenshots:
-    if: ${{ inputs.screenshots }}
-    needs: clips
-    runs-on: xcode-27
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: clips
-          path: App/TV/Clips
-      - run: scripts/make-project.sh
-      - *xcode
-      - name: Start a simulator
-        run: |
-          sim=$(xcrun simctl list devices available | grep -E '^ +Apple TV 4K' | tail -1 | grep -oE '[0-9A-F-]{36}')
-          echo "SIM=$sim" >> "$GITHUB_ENV"
-          xcrun simctl boot "$sim"  # keeps starting while the app builds
-      - *packages
-      - name: Cache compiled code
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/compiled
-          key: simulator-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.resolved') }}-${{ hashFiles('project.yml', 'App/**/*.swift', 'Player/**', 'BijouCore/Sources/**') }}
-          restore-keys: simulator-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.resolved') }}-
-      - name: Build for the simulator
-        run: |
-          set -euo pipefail
-          xcodebuild -project Bijou.xcodeproj -scheme BijouTV -configuration Debug \
-            -destination "id=$SIM" -derivedDataPath build -clonedSourcePackagesDirPath .cache/packages \
-            -onlyUsePackageVersionsFromResolvedFile \
-            COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$PWD/.cache/compiled" \
-            ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO build | grep -E 'error|warning: .*App/|BUILD' || true
-          xcrun simctl bootstatus "$SIM" -b | tail -1
-          xcrun simctl install "$SIM" build/Build/Products/Debug-appletvsimulator/BijouTV.app
-      - name: Take screenshots
-        run: |
-          mkdir shots
-          scripts/fake-addon.py App/TV/Clips 8099 > addon.txt 2>&1 &
-          app=io.github.jesseklets.bijou.tv
-          # One real pairing: read the address, send a link like a phone does, and look at the TV.
-          xcrun simctl launch --console-pty "$SIM" "$app" -tab settings -pair YES > console.txt 2>&1 &
-          for _ in {1..30}; do grep -q PAIRING console.txt && break; sleep 1; done
-          url=$(grep -oE 'PAIRING http[^[:space:]]+' console.txt | head -1 | cut -d' ' -f2)
-          sleep 3; xcrun simctl io "$SIM" screenshot shots/pairing.png
-          curl -sS -m 10 -o page.html -w 'page: %{http_code}\n' "$url"
-          curl -sS -m 10 -o /dev/null -w 'wrong code: %{http_code}\n' "${url%/*}/wrong"
-          curl -sS -m 10 -o /dev/null -w 'bad link: %{http_code}\n' --data-urlencode 'link=hello' "$url"
-          curl -sS -m 10 -o /dev/null -w 'good link: %{http_code}\n' --data-urlencode 'link=http://localhost:8099/manifest.json' "$url"
-          curl -sS -m 10 -o /dev/null -w 'used again: %{http_code}\n' "$url"
-          cp page.html shots/
-          sleep 6; xcrun simctl io "$SIM" screenshot shots/confirm.png
-          # Starting over a running app sometimes leaves the home screen on top. So: stop it, wait, then start.
-          running() { xcrun simctl spawn "$SIM" launchctl list | grep -qE "^[0-9]+.*$app"; }
-          start() {
-            xcrun simctl terminate "$SIM" "$app" 2>/dev/null || true
-            for _ in {1..20}; do running || break; sleep 0.5; done
-            sleep 1  # the home screen notices a little later
-            xcrun simctl launch "$SIM" "$app" "$@"
-          }
-          addon="-addon http://localhost:8099/manifest.json"
-          for page in "home -tab home" "film -film tt0099785" "series -series tt0944947" \
-            "streams -play tt0099785 $addon" "player -play tt0099785 $addon -autoplay YES"; do
-            # shellcheck disable=SC2086  # the arguments are separate words on purpose
-            start ${page#* }
-            sleep 3
-            # shellcheck disable=SC2086
-            running || { echo "${page%% *}: gone, starting once more"; start ${page#* }; sleep 3; }
-            sleep 4
-            [[ $page != player* ]] || xcrun simctl io "$SIM" screenshot shots/label.png
-            sleep 5
-            xcrun simctl io "$SIM" screenshot "shots/${page%% *}.png"
-            # A home screen on a screenshot: did the app crash, or did the simulator close it?
-            echo "${page%% *}: $(running && echo running || echo 'NOT RUNNING')"
-          done
-          cp ~/Library/Logs/DiagnosticReports/BijouTV*.ips shots/ 2>/dev/null || echo "no crash reports"
-          xcrun simctl spawn "$SIM" log show --last 2m --style compact \
-            --predicate "eventMessage CONTAINS '$app' AND (eventMessage CONTAINS[c] 'exit' OR eventMessage CONTAINS[c] 'terminat' OR eventMessage CONTAINS[c] 'crash' OR eventMessage CONTAINS[c] 'foreground')" \
-            > shots/lifecycle.txt || true
-          cut -d'"' -f2- addon.txt | sort | uniq -c
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: screenshots
-          path: shots
-          retention-days: 7

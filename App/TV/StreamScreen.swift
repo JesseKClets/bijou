@@ -47,6 +47,7 @@ struct StreamScreen: View {
                     }
                 #endif
             }
+            .saysReady("streams", hasSelected)
             .fullScreenCover(item: $playing) { video in
                 VideoScreen(video: video).presentationBackground(.black)
             }

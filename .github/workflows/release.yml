@@ -17,6 +17,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       run: ${{ steps.build.outputs.run }}
+      tree: ${{ steps.build.outputs.tree }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: version
@@ -35,6 +36,7 @@ jobs:
         run: |
           run=$(scripts/find-build.sh "$GITHUB_SHA")
           echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
           if [[ -n $run ]]; then echo "Using the IPA from tv run $run"; else echo "No IPA yet, building one"; fi
   build:
     needs: find
@@ -51,8 +53,9 @@ jobs:
     env:
       VERSION: ${{ needs.find.outputs.version }}
       RUN: ${{ needs.find.outputs.run || github.run_id }}
+      TREE: ${{ needs.find.outputs.tree }}
     steps:
-      - run: gh run download "$RUN" --name Bijou-tvOS
+      - run: gh run download "$RUN" --name "Bijou-tvOS-$TREE"
       - name: Check the version inside the IPA
         run: |
           python3 - <<'PY'
