@@ -24,15 +24,15 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/stream/"):
             streams = [{"name": f"Test\n{clip.stem}", "title": f"{clip.name}\n1080p 💾 {size} GB",
                         "url": f"http://localhost:{PORT}/{clip.name}"} for clip, size in zip(sorted(CLIPS.glob("*.mkv")), (12, 8, 2))]
+            # It plays, but only speaks Polish, and the name does not say so. Bijou must go on after this one too.
+            streams.append({"name": "[TB+] Test", "title": "Home.Alone.1990.2160p.mkv",
+                            "url": f"http://localhost:{PORT}/polish/dts.mkv"})
             # Bijou must skip the first three, and go on after the fourth.
             streams += [{"name": name, "title": title, "url": f"http://localhost:{PORT}/missing/{n}.mkv"}
                         for n, (name, title) in enumerate([("[TB download] Test", "Home.Alone.1990.2160p.DDP5.1.mkv"),
                                                            ("[TB+] Test", "Home.Alone.1990.2160p.HDCAM.mkv"),
                                                            ("[TB+] Test", "Home.Alone.1990.ITALIAN.2160p.mkv"),
                                                            ("[TB+] Test", "Home.Alone.1990.2160p.DTS.mkv")])]
-            # It plays, but only speaks Polish, and the name does not say so. Bijou must go on after this one too.
-            streams.append({"name": "[TB+] Test", "title": "Home.Alone.1990.1080p.mkv",
-                            "url": f"http://localhost:{PORT}/polish/dts.mkv"})
             return self.answer(json.dumps({"streams": streams}).encode())
         if self.path.startswith("/subtitles/"):
             files = [{"id": str(n), "lang": lang, "url": f"http://localhost:{PORT}/captions/{n}", "subtitleFileName": name}
