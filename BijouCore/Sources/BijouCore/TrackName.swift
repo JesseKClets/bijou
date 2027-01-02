@@ -19,31 +19,52 @@ public struct Named<Item: Sendable & Equatable>: Sendable, Equatable {
     }
 }
 
+/// What a title says about the kind of track.
+struct Marks {
+    static let forced: Set = ["forced"]
+    static let hearing: Set = ["sdh", "cc", "hi"]
+
+    let isForced: Bool
+    let isHearingImpaired: Bool
+    let isCommentary: Bool
+
+    init(_ title: String?, language: Language?, isSound: Bool) {
+        let words = Set((title ?? "").lowercased().split { !$0.isLetter }.map(String.init))
+        isForced = !words.isDisjoint(with: Self.forced)
+        // "HI" is also Hindi.
+        let canBeHindi = isSound || language == nil || language?.code == "hi"
+        isHearingImpaired = !words.isDisjoint(with: canBeHindi ? Self.hearing.subtracting(["hi"]) : Self.hearing)
+        isCommentary = title?.localizedCaseInsensitiveContains("comment") == true
+    }
+}
+
 extension MediaTrack {
     static let longest = 40
+    /// Leaves space for a number.
+    fileprivate static let room = longest - 5
     private static let commentary = "Commentary"
 
     public static func named(_ tracks: [MediaTrack]) -> [Named<MediaTrack>] {
-        Named.list(tracks.map { ($0, $0.label) }, numbersFirst: [commentary])
+        let counts = Dictionary(grouping: tracks, by: \.label).mapValues(\.count)
+        // Two DTS tracks are often DTS-HD and the normal one.
+        return Named.list(
+            tracks.map { ($0, counts[$0.label, default: 1] > 1 ? $0.label(isExact: true) : $0.label) },
+            numbersFirst: [commentary])
     }
 
     /// What a menu shows, such as "English · Dolby 5.1" or "Dutch · Forced".
-    public var label: String {
+    public var label: String { label(isExact: false) }
+
+    private func label(isExact: Bool) -> String {
         if isCommentary { return Self.commentary }
         // Not the chunks that are a website or the name of the file.
         let chunks = (title ?? "").split(whereSeparator: \.isWhitespace).filter { chunk in
             chunk.count { $0 == "." } < 2 || !chunk.contains(where: \.isLetter)
         }
         var words = Self.words(chunks.joined(separator: " "))
-        func take(_ wanted: Set<String>) -> Bool {
-            let count = words.count
-            words.removeAll { wanted.contains(Self.plain($0)) }
-            return words.count < count
-        }
-        let isForced = take(["forced"]) || isForced
-        let isHearingImpaired = take(["sdh", "cc", "hi"]) || isHearingImpaired
-        let isAtmos = take(["atmos"])
-        words = Self.withoutNoise(words)
+        let isAtmos = words.contains { Self.plain($0) == "atmos" }
+        let said = Marks.forced.union(isHearingImpaired ? Marks.hearing : []).union(["atmos"])
+        words = Self.withoutNoise(words.filter { !said.contains(Self.plain($0)) })
 
         // Some files only give the language in the title.
         let language =
@@ -57,20 +78,27 @@ extension MediaTrack {
         var ends: [String] = []
         if let sound, !sound.isEmpty {
             let speakers = sound.split(separator: " ").last.map(String.init) ?? ""
-            ends.append(isAtmos && sound.hasPrefix("Dolby") ? "Dolby Atmos \(speakers)" : sound)
+            let title = (title ?? "").lowercased()
+            if isAtmos, sound.hasPrefix("Dolby") {
+                ends.append("Dolby Atmos \(speakers)")
+            } else if isExact, sound.hasPrefix("DTS"), title.contains(#/dts[-: ]?x\b/#) {
+                ends.append("DTS:X \(speakers)")
+            } else if isExact, sound.hasPrefix("DTS"), title.contains(#/dts[- ]?hd|\bma\b/#) {
+                ends.append("DTS-HD \(speakers)")
+            } else {
+                ends.append(sound)
+            }
         }
         if isForced { ends.append("Forced") }
         if isHearingImpaired { ends.append("SDH") }
         let rest = words.joined(separator: " ")
         if !rest.isEmpty {
-            let room = Self.longest - (parts + ends).reduce(0) { $0 + $1.count + 3 }
+            let room = Self.room - (parts + ends).reduce(0) { $0 + $1.count + 3 }
             if let short = rest.shortened(to: room) { parts.append(short) }
         }
         if parts.isEmpty { parts = ["Unknown"] }
         return (parts + ends).joined(separator: " · ")
     }
-
-    static func isCommentary(_ title: String?) -> Bool { title?.localizedCaseInsensitiveContains("comment") == true }
 
     private static func words(_ text: String) -> [String] {
         text.split { $0.isWhitespace || "()[]{}/|,;·•_-–—@:".contains($0) }.map(String.init)
@@ -92,7 +120,7 @@ extension MediaTrack {
             kept.append(word)
         }
         // "E-AC-3" and "DTS-HD MA" leave loose letters behind.
-        return kept.allSatisfy { $0.count == 1 } ? [] : kept
+        return kept.allSatisfy { $0.count == 1 && $0.first?.isASCII == true } ? [] : kept
     }
 
     private static let units: Set = ["kbps", "kb", "kbit", "mbps", "khz", "hz", "bit", "bits", "ch", "channels"]
@@ -123,8 +151,14 @@ extension SubtitleFile {
         let start = words.lastIndex {
             $0.lowercased().wholeMatch(of: #/[(\[]?(?:19|20)\d\d[)\]]?|s\d+e\d+|\d{1,2}x\d\d/#) != nil
         }
-        let rest = start.map { words[($0 + 1)...] }.flatMap { $0.isEmpty ? nil : $0 } ?? words[...]
-        return rest.joined(separator: " ").shortened(to: MediaTrack.longest)
+        let rest =
+            start.map { words[($0 + 1)...] }.flatMap {
+                $0.contains { $0.count > 2 && !$0.lowercased().hasPrefix("cd") } ? $0 : nil
+            } ?? words[...]
+        let name = rest.joined(separator: " ")
+        guard name.count > MediaTrack.room else { return name.isEmpty ? nil : name }
+        // Who made it is at the end, and that is what tells two files apart.
+        return name.prefix(MediaTrack.room - 15) + "…" + name.suffix(14)
     }
 }
 

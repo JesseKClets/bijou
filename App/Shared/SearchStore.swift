@@ -14,18 +14,23 @@ final class SearchStore {
     private(set) var phase = Phase.idle
     /// Stays until the next answer, so the screen does not flicker with every letter.
     private(set) var results = SearchResults()
+    private var finished: (query: String, addons: [AddonAddress])?
     private var manifests: [AddonAddress: Manifest] = [:]
 
     /// Every new letter cancels this and starts a new one. So a cancelled search changes nothing anymore.
     func search(_ text: String, in addons: [AddonAddress]) async {
         guard let query = TitleSearch.query(text) else {
             phase = .idle
+            finished = nil
             results = SearchResults()
             return
         }
+        // Coming back to this tab is not a reason to search again.
+        if let finished, finished == (query, addons) { return }
         try? await Task.sleep(for: .milliseconds(300))
         guard !Task.isCancelled else { return }
         phase = .searching
+        finished = nil
 
         // Every add-on by itself, so one that does not answer never holds up the others.
         var answers = [[Title]](repeating: [], count: addons.count)
@@ -47,14 +52,14 @@ final class SearchStore {
                 case .titles(let titles):
                     hasAnswer = true
                     answers[index] = titles
-                    let found = SearchResults(answers)
-                    if !found.isEmpty { results = found }
+                    results = SearchResults(answers)
                 }
             }
         }
         guard !Task.isCancelled else { return }
         results = SearchResults(answers)
         phase = !results.isEmpty ? .found : hasFailure && !hasAnswer ? .failed : .nothing(query)
+        if phase != .failed { finished = (query, addons) }
     }
 
     private enum Answer: Sendable {

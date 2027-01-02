@@ -18,6 +18,11 @@ private func fixture(_ name: String) throws -> Data {
 
 @Test(
     arguments: [
+        ("en", "ENG (dca)", "DTS 5.1", "English · DTS 5.1"), ("en", "ENG (pgssub)", nil, "English"),
+        ("en", "ENG (mov_text)", nil, "English"), (nil, "Track 12 (subrip)", nil, "Unknown"),
+        ("hi", "HI (aac)", "5.1", "Hindi · 5.1"), ("hi", "HI", "Stereo", "Hindi · Stereo"),
+        ("en", "HI", nil, "English · SDH"),
+        ("en", "English.Forced.SRT", nil, "English · Forced"), ("zh", "简", nil, "Chinese · 简"),
         ("en", "ENG (aac)", "5.1", "English · 5.1"), ("en", nil, "Dolby 5.1", "English · Dolby 5.1"),
         ("en", "English", "Stereo", "English · Stereo"), ("en", "eng", nil, "English"),
         ("en", "English DTS-HD MA 5.1 @ 1509 kb/s", "DTS 5.1", "English · DTS 5.1"),
@@ -58,6 +63,22 @@ func trackNamesAreShort(language: String?, title: String?, sound: String?, name:
     #expect(long.count <= MediaTrack.longest && long.hasPrefix("English · Very") && long.hasSuffix("… · 5.1"))
 }
 
+@Test func twoDTSTracksCanBeToldApart() {
+    let tracks = ["DTS-HD MA 5.1", "DTS 5.1", "DTS:X 5.1"].enumerated().map {
+        MediaTrack(id: $0, language: Language("en"), title: $1, sound: "DTS 5.1")
+    }
+    #expect(
+        MediaTrack.named(tracks).map(\.name) == ["English · DTS-HD 5.1", "English · DTS 5.1", "English · DTS:X 5.1"])
+}
+
+@Test func forcedInTheTitleIsNotPickedAsFull() {
+    let tracks = [
+        MediaTrack(id: 1, language: Language("en"), title: "English (Forced)"),
+        MediaTrack(id: 2, language: Language("en")),
+    ]
+    #expect(TrackChoice(subtitles: .init(language: Language("en"))).subtitles(in: tracks)?.id == 2)
+}
+
 @Test func subtitleFileNamesAreShort() throws {
     func names(_ releases: String...) throws -> [String] {
         let files = releases.enumerated().map {
@@ -71,7 +92,11 @@ func trackNamesAreShort(language: String?, title: String?, sound: String?, name:
             "Home.Alone.1990.720p.BluRay.x264-SiNNERS.srt", "Show.S01E02.WEB.srt", "home_alone.srt", "Film (1990).srt")
             == ["720p BluRay x264-SiNNERS", "WEB", "home alone", "Film (1990)"])
     #expect(try names("A.1990.WEB.srt", "B.1990.WEB.srt") == ["WEB", "WEB (2)"])
-    #expect(try names(String(repeating: "x", count: 200))[0].count == MediaTrack.longest)
+    #expect(try names("Home.Alone.1990.en.srt") == ["Home Alone 1990 en"])
+    let long = "Show.S01E02.The.Long.Episode.Title.1080p.WEB-DL.DDP5.1.H.264-"
+    let both = try names(long + "NTb.srt", long + "FLUX.srt", long + "FLUX.srt")
+    #expect(both[0].hasSuffix("-NTb") && both[1].hasSuffix("-FLUX") && Set(both).count == 3)
+    #expect(both.allSatisfy { $0.count <= MediaTrack.longest })
 }
 
 @Test func theRememberedSubtitlesAreFound() {

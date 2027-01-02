@@ -16,14 +16,17 @@ public struct MediaTrack: Sendable, Hashable, Identifiable {
         id: Int, language: Language?, title: String? = nil, sound: String? = nil, isForced: Bool = false,
         isHearingImpaired: Bool = false, isCommentary: Bool = false
     ) {
+        // The engine makes up "ENG (aac)" or "Track 3 (dca)" for a track without a title.
+        let title = title.flatMap { $0.wholeMatch(of: #/(\w{2,3}|Track \d+) \([a-z0-9_]+\)/#) == nil ? $0 : nil }
+        // Files often only say these in the title.
+        let marks = Marks(title, language: language, isSound: sound != nil)
         self.id = id
         self.language = language
         self.title = title
         self.sound = sound
-        self.isForced = isForced
-        self.isHearingImpaired = isHearingImpaired
-        // Files often only say it in the title.
-        self.isCommentary = isCommentary || Self.isCommentary(title)
+        self.isForced = isForced || marks.isForced
+        self.isHearingImpaired = isHearingImpaired || marks.isHearingImpaired
+        self.isCommentary = isCommentary || marks.isCommentary
     }
 }
 

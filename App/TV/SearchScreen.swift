@@ -41,6 +41,8 @@ struct SearchScreen: View {
             } actions: {
                 Button("Try Again") { attempt += 1 }
             }
+        case .searching where store.results.isEmpty:
+            ProgressView()
         case .idle, .searching, .found:
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 40) {
