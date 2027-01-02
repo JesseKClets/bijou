@@ -97,12 +97,12 @@ struct VideoScreen: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { remember() }
         }
-        .task(id: player.status == .playing ? player.sound : nil) {
+        .task(id: player.status == .playing ? player.sound ?? "" : nil) {
             // Once, and not again after every pause.
-            guard player.status == .playing, player.sound != shownSound else {
+            guard player.status == .playing, (player.sound ?? "") != shownSound else {
                 return withAnimation { showsSound = false }
             }
-            shownSound = player.sound
+            shownSound = player.sound ?? ""
             withAnimation { showsSound = player.sound != nil || video.note != nil }
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled else { return }

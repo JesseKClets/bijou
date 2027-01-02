@@ -28,6 +28,8 @@ struct StreamScreen: View {
     @State private var tries = Tries()
     @State private var trying: Task<Void, Never>?
     @State private var loading: Task<Void, Never>?
+    /// Slow add-ons get their time once, not before every try.
+    @State private var started = ContinuousClock.now
     /// The last complete answers, because the list can be loading again while a video is on top.
     @State private var found: [[MediaStream]] = []
     @State private var showsList = false
@@ -196,12 +198,11 @@ struct StreamScreen: View {
         trying?.cancel()
         let isNext = isPlaying
         trying = Task {
-            let start = ContinuousClock.now
             // Pressing Back between two versions ends it.
             while !Task.isCancelled, isPlaying || !isNext {
                 if store.sections != nil { found = store.lists }
                 let isDone = store.isDone || (store.sections == nil && !found.isEmpty)
-                if isDone || ContinuousClock.now - start > Self.patience {
+                if isDone || ContinuousClock.now - started > Self.patience {
                     if let pick = tries.next(memory.picker(for: playable).ranked(found)) {
                         return play(pick.stream, note: pick.note, isPick: true)
                     }

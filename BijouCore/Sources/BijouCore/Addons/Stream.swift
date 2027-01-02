@@ -63,9 +63,12 @@ private struct Entry: Decodable {
         init(from decoder: any Decoder) throws {
             let fields = try decoder.container(keyedBy: Key.self)
             proxyHeaders = fields.lenient(Proxy.self, .proxyHeaders)
-            filename = fields.lenient(String.self, .filename)
-            size = fields.lenient(Double.self, .videoSize).flatMap { $0 > 0 ? $0 : nil }
-            family = fields.lenient(String.self, .bingeGroup)
+            func text(_ key: Key) -> String? {
+                fields.lenient(String.self, key).flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 }
+            }
+            filename = text(.filename)
+            size = fields.lenient(Double.self, .videoSize).flatMap { (1...1e15).contains($0) ? $0 : nil }
+            family = text(.bingeGroup)
         }
     }
 

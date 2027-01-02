@@ -196,6 +196,16 @@ func languagesAreRead(name: String, codes: [String]) {
     #expect(best(picker(language: "it"), clean, first) == first)
 }
 
+@Test func strangeHintsAreIgnored() throws {
+    let json =
+        #"{"streams":[{"url":"https://a.example/v","behaviorHints":{"videoSize":1e25,"bingeGroup":"","filename":" "}}]}"#
+    let stream = try #require(try StreamList(json: Data(json.utf8)).streams.first)
+    #expect(stream.size == nil && stream.family == nil && stream.filename == nil)
+    #expect(picker().ranked([[release8K]]).first?.note == "No 4K version")
+}
+
+private let release8K = stream("Home.Alone.4320p")
+
 // MARK: The same as before
 
 private func episode(_ number: Int) -> Playable {

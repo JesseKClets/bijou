@@ -35,7 +35,8 @@ struct CatalogScreen: View {
         // `-pick tt0099785` lets Bijou pick one. `-length` is how long the film should be, in seconds.
         if place == .home, let id = UserDefaults.standard.string(forKey: "pick") {
             let length = UserDefaults.standard.double(forKey: "length")
-            path.append(Playable(film: Title(id: id, kind: .film, name: "Home Alone"), length: length))
+            path.append(
+                Playable(film: Title(id: id, kind: .film, name: "Home Alone"), length: length > 0 ? length : nil))
         }
         _router = State(initialValue: Router(path))
     }

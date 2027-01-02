@@ -76,7 +76,7 @@ public struct Picker: Sendable {
             if isSame { nil } else if isTooHeavy {
                 "May stop to load"
             } else if isTooSharp {
-                "No 1080p version"
+                settings.quality == .p2160 ? "No 4K version" : "No 1080p version"
             } else if settings.speakers == .surround || settings.speakers == .atmos, release.sound < .surround {
                 release.sound == .stereo ? "No 5.1 version" : "Maybe not 5.1"
             } else { nil }
