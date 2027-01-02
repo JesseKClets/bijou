@@ -331,6 +331,12 @@ private func sound(_ language: String?, _ title: String? = nil) -> MediaTrack {
     #expect(picker(language: "nl").otherLanguage(in: [sound("pol")])?.code == "pl")
 }
 
+@Test func theUsersLanguageStarts() {
+    #expect(picker().spoken(chosen: nil).map(\.code) == ["en"])
+    #expect(picker(language: "nl").spoken(chosen: nil).map(\.code) == ["nl", "en"])
+    #expect(picker().spoken(chosen: Language("ko")).map(\.code) == ["ko", "en"])
+}
+
 @Test func aSeriesInAnotherLanguageIsRemembered() throws {
     var memory = ReleaseMemory()
     memory.remember(stream("Show.S01E01.1080p"), for: episode(1), in: Language("ko"))

@@ -189,6 +189,7 @@ Build one part at a time. Each ends in a release, and then **stop until Jesse ha
   - Setup, once, and later under Settings: highest quality, TV or receiver, speakers, language. Only under Settings: file size. Good defaults, so it can be skipped.
   - Play picks and starts. Holding Play, or "Other Versions", opens the full list.
   - Never by itself: what the debrid service does not have ready, cinema recordings, 3D, samples, and versions dubbed in another language. Names often hide that, so a picked version whose sound tracks are all in another language is skipped too. If there is nothing else, it plays and says so. English is always fine, because nearly everything is made in it.
+  - A file with more languages starts in the user's own, then English, and otherwise as the file says. What the user picked under Audio for that film or series goes first.
   - The Version tab in Apple's player shows which version plays: poster, plot, size, picture, sound and the name from the add-on.
   - TV or two speakers: resolution first. 5.1: 5.1 before resolution, and 7.1 only if there is no 5.1, because a 5.1 receiver can lose the surrounds. 7.1 / Atmos: those first, then 5.1, then resolution. A tie keeps the add-on's order.
   - Nothing fits: the closest, with a few words about why.
