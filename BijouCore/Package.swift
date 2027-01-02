@@ -8,8 +8,11 @@ let package = Package(
     products: [
         .library(name: "BijouCore", targets: ["BijouCore"])
     ],
+    dependencies: [
+        .package(path: "../BijouPlayer")
+    ],
     targets: [
-        .target(name: "BijouCore"),
+        .target(name: "BijouCore", dependencies: [.product(name: "PlayerRules", package: "BijouPlayer")]),
         .testTarget(name: "BijouCoreTests", dependencies: ["BijouCore"]),
     ]
 )

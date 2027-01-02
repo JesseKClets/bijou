@@ -1,6 +1,6 @@
 import Testing
 
-@testable import BijouCore
+@testable import PlayerRules
 
 @Test func aFilmThatStartsOverGoesBack() throws {
     var spot = try #require(ReturnSpot(600))
