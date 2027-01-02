@@ -28,7 +28,10 @@ final class ControlsController: UIViewController, UIGestureRecognizerDelegate {
     private let offers = UIStackView()
     private var offersBottom: NSLayoutConstraint?
     private var panel: UIViewController?
-    private lazy var back = UITapGestureRecognizer(target: self, action: #selector(goBack))
+    /// On this view, so it comes before the screen around the player, which would close everything.
+    private lazy var back = makeBack()
+    /// For a moment after a menu nothing has the focus. Without this one, Back goes to the system and leaves the app.
+    private lazy var lostBack = makeBack()
     /// Where the focus goes when the system asks.
     private weak var wanted: (any UIFocusEnvironment)?
     private var watching: Set<AnyCancellable> = []
@@ -51,8 +54,7 @@ final class ControlsController: UIViewController, UIGestureRecognizerDelegate {
         add(look, filling: view)
         layOut()
 
-        back.allowedPressTypes = [NSNumber(value: UIPress.PressType.menu.rawValue)]
-        back.delegate = self
+        view.addGestureRecognizer(back)
 
         for button in [subtitles, audio] {
             button.onMenu = { [weak self, weak button] isOpen in
@@ -124,20 +126,27 @@ final class ControlsController: UIViewController, UIGestureRecognizerDelegate {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         controls.start()
-        // On the window, because for a moment after a menu nothing has the focus. Back would go to the system then, and
-        // that leaves the app.
-        view.window?.addGestureRecognizer(back)
+        view.window?.addGestureRecognizer(lostBack)
         focus(bar)
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        back.view?.removeGestureRecognizer(back)
+        lostBack.view?.removeGestureRecognizer(lostBack)
     }
 
-    /// An open menu closes itself.
+    private func makeBack() -> UITapGestureRecognizer {
+        let back = UITapGestureRecognizer(target: self, action: #selector(goBack))
+        back.allowedPressTypes = [NSNumber(value: UIPress.PressType.menu.rawValue)]
+        back.delegate = self
+        return back
+    }
+
+    /// Exactly one of the two gets each press. An open menu closes itself.
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive press: UIPress) -> Bool {
-        !controls.isMenuOpen
+        guard !controls.isMenuOpen else { return false }
+        let isHere = (press.responder as? UIView)?.isDescendant(of: view) ?? false
+        return gestureRecognizer === back || !isHere
     }
 
     override func viewDidDisappear(_ animated: Bool) {

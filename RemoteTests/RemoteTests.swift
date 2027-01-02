@@ -8,7 +8,7 @@ final class RemoteTests: XCTestCase {
     private let remote = XCUIRemote.shared
 
     private var bar: XCUIElement { app.descendants(matching: .any)["Film position"].firstMatch }
-    private var state: String { bar.value as? String ?? "" }
+    private var state: String { bar.exists ? bar.value as? String ?? "" : "the player is gone" }
     /// In seconds, from "Paused, 0:05 of 0:16".
     private var position: Int {
         let time = state.split(separator: " ").dropFirst().first?.split(separator: ":").compactMap { Int($0) } ?? []
@@ -69,7 +69,7 @@ final class RemoteTests: XCTestCase {
         press(.menu)
         wait("Back closes the menu only") { !self.isThere("Off") && self.app.buttons["Subtitles"].exists }
         press(.menu)
-        wait("Back goes to the bar") { self.bar.hasFocus }
+        wait("Back goes to the bar") { self.bar.exists && self.bar.hasFocus }
 
         press(.down)
         wait("down goes to Version") { self.app.buttons["Version"].hasFocus }
