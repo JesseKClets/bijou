@@ -257,7 +257,7 @@ struct VideoScreen: View {
     private var offers: [PlayerOffer] {
         var offers: [PlayerOffer] = []
         if offer != nil { offers.append(PlayerOffer(id: "smaller", title: "Play a Smaller Version") { playSmaller() }) }
-        if offersNext { offers.append(PlayerOffer(id: "next", title: "Next Episode", run: onNext)) }
+        if offersNext { offers.append(PlayerOffer(id: "next", title: "Next Episode") { onNext() }) }
         return offers
     }
 

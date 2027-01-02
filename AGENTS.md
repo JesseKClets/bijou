@@ -5,7 +5,7 @@ Bijou is a media app for Apple TV and iPhone. `PLAN.md` holds the plan, the deci
 ## Working rules
 
 1. **Small steps.** One slice, one branch, one pull request.
-2. **Fast tests first.** Logic goes in BijouCore and is tested on Linux. Test the real behavior, and include broken input.
+2. **Fast tests first.** Logic goes in BijouCore, or PlayerRules for the player, and is tested on Linux. Test the real behavior, and include broken input.
 3. **The simulator is not a gate.** It shows whether the screens open and look right, never whether something works on a real Apple TV.
 4. **If CI fails twice for the same unclear reason, stop and explain.** Do not keep pushing guesses.
 5. **Be honest about proof.** Always separate "builds", "tested" and "works on Jesse's Apple TV".
@@ -33,7 +33,7 @@ If a build fails, fix that first. With a question, pick the safest option, tell 
 - `BijouCore/` decides, the app acts. The core has no UI, networking, clock, files or Apple-only frameworks, and builds on Linux. No force unwraps or crashes outside tests.
 - `cli/` is the `bijou` command, a Swift executable on BijouCore.
 - No Rust, except the separate watch party server in M7.
-- `Player/` is the only code that imports AetherEngine.
+- `BijouPlayer/` is the player, in two parts. `PlayerRules` decides (scrubbing, buttons, previews, track names) and is tested on Linux. `BijouPlayer` is the only code that imports AetherEngine. Neither knows about add-ons, Home or Best pick: the app gives it a video, a title, a start position and preferred tracks.
 - Add-on links can hold keys. They live in the Keychain, and only `AddonAddress.hidden` may be shown, printed or logged.
 - The display name lives in `project.yml` as `APP_DISPLAY_NAME`, nowhere else.
 
@@ -43,7 +43,7 @@ Apple native and minimal. Standard SwiftUI for tvOS, system font, SF Symbols, sy
 
 ## Sound
 
-The sound test passed on Jesse's Apple TV and receiver with v0.0.1. Never change how the sound works without asking him to test it on his receiver: the AetherEngine version, its load options, the audio session, or the move to `AVPlayerViewController`. The test stays in the app under Settings.
+The sound test passed on Jesse's Apple TV and receiver with v0.0.1. Never change how the sound works without asking him to test it on his receiver: the AetherEngine version, its load options, the audio session, or Apple's `AVPlayerViewController`. Our own player replaced that one, so the engine starts the audio session itself now (`nativeAudioSessionActivationEnabled`). The test stays in the app under Settings.
 
 ## Who may do what
 

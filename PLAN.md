@@ -38,7 +38,7 @@ Do not reopen these without a concrete reason. If one turns out wrong, stop and 
 | Base | New native app, not a fork | The looks are the whole point |
 | UI | SwiftUI, one codebase, separate layouts for TV and phone | Native focus, remote and animations |
 | Order | Apple TV first, iPhone second | That is where the other apps fail |
-| Player screen | Apple's `AVPlayerViewController` with AetherEngine | The controls people know. Files that are decoded in software use the engine's own view. |
+| Player screen | Our own, in the Swift package `BijouPlayer` | One player for every file, with the controls people know from Apple's. Apple's `AVPlayerViewController` cannot show every format. |
 | Engine | [AetherEngine](https://github.com/superuser404notfound/AetherEngine), pinned to an exact version | Plays MKV through Apple's player and keeps Dolby audio compressed |
 | Style | Apple native and minimal, standard SwiftUI (see M2) | Jesse chose it on 1 January 2027 |
 | Logic | A plain Swift package, **BijouCore** | Builds and tests on Linux, and needs no bridge. Rust is only for the watch party server in M7, a separate program. |
@@ -65,7 +65,7 @@ BijouCore/            Swift package. All the thinking, no UI, no networking, no 
   Sync/               watch party rules (M7)
 cli/                  `bijou` command for Linux, a Swift executable on BijouCore
 server/               Watch party and sync server for Debian, in Rust (M7)
-Player/               Swift wrapper around AetherEngine. The only code that imports it.
+BijouPlayer/          Swift package with the player. PlayerRules decides and is tested on Linux, BijouPlayer is the only code that imports AetherEngine.
 App/Shared/           view models, networking, image cache, pairing server
 App/TV/               tvOS screens
 App/Phone/            iPhone screens (M6)
@@ -163,7 +163,7 @@ The style is chosen: **Apple native and minimal**. No design directions to compa
 - System font, SF Symbols, system materials, and Liquid Glass where available. The system focus effect, no custom focus rings.
 - Home: large poster rows, Continue Watching first. Title and time left only under the focused poster.
 - Few words, few rows, no badges, no brand color.
-- Player: `AVPlayerViewController` with the engine's `currentAVPlayer`. If a file is decoded in software and shows no picture there, use the engine's own view; choose by `videoRoute`. A small label with the sound format, like "Dolby 5.1".
+- Player: first Apple's `AVPlayerViewController`, and since v0.0.20 our own, see M4. A small label with the sound format, like "Dolby 5.1".
 
 To build:
 - [x] The top bar and a real home screen with Cinemeta titles and posters. This needs the manifest and catalog part of the add-on client, so that part moves here from M3.
@@ -183,14 +183,14 @@ Build one part at a time. Each ends in a release, and then **stop until Jesse ha
 **Done when** Jesse can go from a fresh install to watching an episode without help, close the app, and resume at the right spot.
 
 ### M4: Make it feel great
-- Subtitles (choice) and audio track choice, remembered per series. Our own "Subtitles" and "Audio" buttons in Apple's player bar, always there, with names like "English - Dolby Digital 5.1 (Default)", and our own subtitle view. Apple's sound button stays for its own options. The engine's `nativeAudioTrackMenu` was tried in v0.0.11 and is off again. Moved ahead of search, as v0.0.9.
+- Subtitles (choice) and audio track choice, remembered per series. Our own "Subtitles" and "Audio" buttons, Audio only with more than one track, with names like "English - Dolby Digital 5.1 (Default)", and our own subtitle view.  Moved ahead of search, as v0.0.9.
 - Subtitle delay, in half seconds under Subtitles, for this video only. The size follows the Apple TV's own subtitle settings.
 - **Best pick**, v0.0.11. All rules are in BijouCore, tested with messy names. It decides which version is picked, never how it is played.
   - Setup, once, and later under Settings: highest quality, TV or receiver, speakers, language. Only under Settings: file size. Good defaults, so it can be skipped.
   - Play picks and starts. Holding Play, or "Other Versions", opens the full list.
   - Never by itself: what the debrid service does not have ready, cinema recordings, 3D, samples, and versions dubbed in another language. Names often hide that, so a picked version whose sound tracks are all in another language is skipped too. If there is nothing else, it plays and says so. English is always fine, because nearly everything is made in it.
   - A file with more languages starts in the user's own, then English, and otherwise as the file says. What the user picked under Audio for that film or series goes first.
-  - The Version tab in Apple's player shows which version plays: poster, plot, size, picture, sound and the name from the add-on.
+  - Version in the player shows which version plays: poster, plot, size, picture, sound and the name from the add-on.
   - TV or two speakers: resolution first. 5.1: 5.1 before resolution, and 7.1 only if there is no 5.1, because a 5.1 receiver can lose the surrounds. 7.1 / Atmos: those first, then 5.1, then resolution. A tie keeps the add-on's order.
   - Nothing fits: the closest, with a few words about why.
   - A failed stream or a short waiting clip: the next one. After 3 tries, the list.
@@ -198,6 +198,11 @@ Build one part at a time. Each ends in a release, and then **stop until Jesse ha
   - Slow add-ons get 5 seconds if there is something to play already.
 - **Speed**, v0.0.13. Measured from the stream's own server, at most 3 seconds the first time, and after that from normal playback. Only the speed is saved. A version may need 60% of it at most, and an unknown size ranks lower. If a film keeps stopping to load: offer "Play a Smaller Version" at the same spot, and never switch by itself.
 - Next episode: a button during the last part, and it never starts by itself.
+- **Our own player**, v0.0.20, for every file and without a setting.
+  - Swiping makes big jumps. A finger around the ring of the remote goes about 2 minutes per turn. Click plays from there, Back cancels, left and right skip 10 seconds.
+  - A preview above the bar, always the nearest one there is, without waiting. The film goes first: the engine only makes previews while the connection has nothing else to do. For this film only, at most 160 MB on disk and 32 MB in memory.
+  - Title at the bottom left, Subtitles and Audio at the bottom right, Version with Start Over below the bar. Hidden after 4 seconds. Subtitles move up when something would cover them.
+  - Skip intro: later.
 - Smooth scrubbing with the remote, readable error messages with a retry
 - Loading without jumps: placeholders with the final size
 

@@ -281,6 +281,17 @@ final class ControlsController: UIViewController {
             case .subtitles, .audio:
                 controls.use()
                 let button = demo == .audio ? audio : subtitles
+                if demo == .audio {
+                    // The test clips have one sound track each.
+                    var tracks = Tracks()
+                    tracks.sounds = [
+                        MediaTrack(id: 0, language: Language("en"), sound: "Dolby Digital 5.1", isDefault: true),
+                        MediaTrack(id: 1, language: Language("nl"), sound: "Stereo"),
+                    ]
+                    tracks.sound = 0
+                    audio.menu = TrackMenus.audio(tracks, player: controls.player)
+                    audio.isHidden = false
+                }
                 focus(button)
                 button.performPrimaryAction()
             case .details:
