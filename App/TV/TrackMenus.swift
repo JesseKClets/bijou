@@ -2,43 +2,41 @@ import BijouCore
 import SwiftUI
 import UIKit
 
-/// Our button in the bar of Apple's player. The sound tracks are in Apple's own sound button.
+/// Our two buttons in the bar of Apple's player. Apple's own sound button, for dialogue and loud sounds, stays.
 @MainActor
 enum TrackMenus {
     static func items(_ tracks: Tracks, player: Player) -> [UIMenuElement] {
-        var choices: [UIMenuElement] = []
-        if tracks.hasSubtitles {
-            func action(_ title: String, _ subtitle: Tracks.Subtitle) -> UIAction {
-                UIAction(title: title, state: tracks.subtitle == subtitle ? .on : .off) { [weak player] _ in
-                    player?.choose(subtitle)
-                }
-            }
-            choices.append(action("Off", .off))
-            choices += MediaTrack.named(tracks.subtitles).map { action($0.name, .track($0.item.id)) }
-            choices += tracks.groups.map { group in
-                UIMenu(
-                    title: group.language.name,
-                    children: SubtitleFile.named(group.files).map { action($0.name, .file($0.item)) })
+        [subtitles(tracks, player: player), audio(tracks, player: player)].compactMap { $0 }
+    }
+
+    private static func subtitles(_ tracks: Tracks, player: Player) -> UIMenu? {
+        guard tracks.hasSubtitles else { return nil }
+        func action(_ title: String, _ subtitle: Tracks.Subtitle) -> UIAction {
+            UIAction(title: title, state: tracks.subtitle == subtitle ? .on : .off) { [weak player] _ in
+                player?.choose(subtitle)
             }
         }
-        if !Player.usesAppleSoundMenu, tracks.sounds.count > 1 {
-            let sounds = MediaTrack.named(tracks.sounds)
-            let current = sounds.first { $0.item.id == tracks.sound }?.name
-            choices.append(
-                UIMenu(
-                    title: current.map { "Audio: \($0)" } ?? "Audio",
-                    children: sounds.map { sound in
-                        UIAction(title: sound.name, state: tracks.sound == sound.item.id ? .on : .off) {
-                            [weak player] _ in player?.choose(sound: sound.item)
-                        }
-                    }))
-        }
-        guard !choices.isEmpty else { return [] }
-        return [
+        let files = tracks.groups.map { group in
             UIMenu(
-                title: Player.usesAppleSoundMenu ? "Subtitles" : "Subtitles and Audio",
-                image: UIImage(systemName: "captions.bubble"), children: choices)
-        ]
+                title: group.language.name,
+                children: SubtitleFile.named(group.files).map { action($0.name, .file($0.item)) })
+        }
+        return UIMenu(
+            title: "Subtitles", image: UIImage(systemName: "captions.bubble"),
+            children: [action("Off", .off)]
+                + MediaTrack.named(tracks.subtitles).map { action($0.name, .track($0.item.id)) } + files)
+    }
+
+    /// Not a waveform, because Apple's own button has that one.
+    private static func audio(_ tracks: Tracks, player: Player) -> UIMenu? {
+        guard tracks.sounds.count > 1 else { return nil }
+        return UIMenu(
+            title: "Audio", image: UIImage(systemName: "speaker.wave.2"),
+            children: MediaTrack.named(tracks.sounds).map { sound in
+                UIAction(title: sound.name, state: tracks.sound == sound.item.id ? .on : .off) { [weak player] _ in
+                    player?.choose(sound: sound.item)
+                }
+            })
     }
 }
 

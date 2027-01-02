@@ -183,18 +183,18 @@ Build one part at a time. Each ends in a release, and then **stop until Jesse ha
 **Done when** Jesse can go from a fresh install to watching an episode without help, close the app, and resume at the right spot.
 
 ### M4: Make it feel great
-- Subtitles (choice) and audio track choice, remembered per series. Our own "Subtitles" button in Apple's player bar, with short names, and our own subtitle view. The sound tracks are in Apple's own sound button, with the engine's `nativeAudioTrackMenu`, from v0.0.11. That only changes how a film with more than one sound track is loaded, and one line in `Player.swift` turns it off. Moved ahead of search, as v0.0.9.
+- Subtitles (choice) and audio track choice, remembered per series. Our own "Subtitles" and "Audio" buttons in Apple's player bar, with short names, and our own subtitle view. Apple's sound button stays for its own options. The engine's `nativeAudioTrackMenu` was tried in v0.0.11 and is off again. Moved ahead of search, as v0.0.9.
 - Subtitle delay. The size follows the Apple TV's own subtitle settings.
 - **Best pick**, v0.0.11. All rules are in BijouCore, tested with messy names. It decides which version is picked, never how it is played.
   - Setup, once, and later under Settings: highest quality, TV or receiver, speakers, language. Only under Settings: file size. Good defaults, so it can be skipped.
   - Play picks and starts. Holding Play, or "Other Versions", opens the full list.
   - Never by itself: what the debrid service does not have ready, cinema recordings, 3D, samples, and versions dubbed in another language.
-  - TV or two speakers: resolution first. 5.1: 5.1 before resolution. 7.1 / Atmos: those first, then 5.1, then resolution. A tie keeps the add-on's order.
+  - TV or two speakers: resolution first. 5.1: 5.1 before resolution, and 7.1 only if there is no 5.1, because a 5.1 receiver can lose the surrounds. 7.1 / Atmos: those first, then 5.1, then resolution. A tie keeps the add-on's order.
   - Nothing fits: the closest, with a few words about why.
   - A failed stream or a short waiting clip: the next one. After 3 tries, the list.
   - Resuming uses the same version, and the next episode the same release if possible. Only codes made from the names are saved.
   - Slow add-ons get 5 seconds if there is something to play already.
-- **Speed**, v0.0.12. Measured from the stream's own server, at most 3 seconds the first time, and after that from normal playback. Only the speed is saved. A version may need 60% of it at most, and an unknown size ranks lower. If a film keeps stopping to load: offer "Play a Smaller Version" at the same spot, and never switch by itself.
+- **Speed**, v0.0.13. Measured from the stream's own server, at most 3 seconds the first time, and after that from normal playback. Only the speed is saved. A version may need 60% of it at most, and an unknown size ranks lower. If a film keeps stopping to load: offer "Play a Smaller Version" at the same spot, and never switch by itself.
 - Next episode, smooth scrubbing with the remote, readable error messages with a retry
 - Loading without jumps: placeholders with the final size
 

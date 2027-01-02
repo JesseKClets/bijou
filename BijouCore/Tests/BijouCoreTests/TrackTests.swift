@@ -122,18 +122,6 @@ func trackNamesAreShort(language: String?, title: String?, sound: String?, name:
     #expect(found(nil, tracks) == nil)
 }
 
-@Test func onlyAnotherSoundTrackIsAChoice() {
-    var watch = SoundWatch()
-    let early = watch.changed(to: 1)
-    watch.start(with: 1)
-    let later = [nil, 1, 2, nil, 2, 1].map { watch.changed(to: $0) }
-    watch.start(with: nil)
-    let unknown = watch.changed(to: 3)
-    let known = watch.changed(to: 4)
-    #expect(!early && !unknown && known)
-    #expect(later == [false, false, true, false, false, true])
-}
-
 @Test func choicesAreRememberedPerTitle() throws {
     var memory = TrackMemory()
     let choice = TrackChoice(audio: Language("en"), subtitles: .init(language: Language("nl")))

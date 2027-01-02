@@ -43,10 +43,6 @@ final class Player: ObservableObject {
     /// What the user picked, to start with and to remember.
     @Published private(set) var choice = TrackChoice()
 
-    /// Lists the sound tracks in Apple's own sound button. `false` turns that off: films then load like in v0.0.10, and
-    /// our own button gets the Audio menu back. Test on the receiver after changing it.
-    static let usesAppleSoundMenu = true
-
     let engine = AetherEngine()
     private let screen: Screen
     private var skipTarget: Double?
@@ -54,7 +50,6 @@ final class Player: ObservableObject {
     private var leaving: Set<AnyCancellable> = []
     private var watching: Set<AnyCancellable> = []
     private var isLoaded = false
-    private var soundWatch = SoundWatch()
     /// The user picked subtitles, or the remembered ones are on.
     private var hasSubtitles = false
     private var returning: Task<Void, Never>?
@@ -91,9 +86,6 @@ final class Player: ObservableObject {
                 return label?.isEmpty == false ? label : nil
             }
             .removeDuplicates().assign(to: &$sound)
-        engine.$activeAudioTrackIndex.removeDuplicates()
-            .sink { [weak self] in self?.rememberSound($0) }
-            .store(in: &watching)
         // There is no button to shift subtitles yet, and without this the engine reads the video twice.
         engine.maximumSubtitleAdvanceSeconds = 0
         engine.$audioTracks.combineLatest(engine.$activeAudioTrackIndex, engine.$subtitleTracks)
@@ -147,14 +139,11 @@ final class Player: ObservableObject {
         var options = LoadOptions()
         options.httpHeaders = headers
         options.matchContentEnabled = Self.matchesContent
-        // Only changes a film with more than one sound track. With one, the engine lists nothing and loads as always.
-        options.nativeAudioTrackMenu = Self.usesAppleSoundMenu
         // Only after the user picked a sound track once. Otherwise the file decides, as always.
         if let audio = choice.audio { options.preferredAudioLanguages = [audio.code] }
         do {
             try await engine.load(url: url, startPosition: start, options: options)
             isLoaded = true
-            soundWatch.start(with: engine.activeAudioTrackIndex)
             showRememberedSubtitles()
         } catch is CancellationError {
             // The screen closed.
@@ -167,12 +156,6 @@ final class Player: ObservableObject {
         guard track.id != tracks.sound else { return }
         if let language = track.language { choice.audio = language }
         engine.selectAudioTrack(index: track.id)
-    }
-
-    /// For a pick in Apple's menu, which the engine carries out by itself.
-    private func rememberSound(_ id: MediaTrack.ID?) {
-        guard soundWatch.changed(to: id) else { return }
-        if let language = tracks.sounds.first(where: { $0.id == id })?.language { choice.audio = language }
     }
 
     func choose(_ subtitle: Tracks.Subtitle) {

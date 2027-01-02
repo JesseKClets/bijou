@@ -152,6 +152,37 @@ func languagesAreRead(name: String, codes: [String]) {
     #expect(best(picker(.atmos), sharp, full) == full)
 }
 
+@Test func sevenSpeakersAreNotGoodForFive() {
+    let five = "Home.Alone.1990.720p.DDP5.1", stereo = "Home.Alone.1990.2160p.AAC2.0"
+    let sevens = [
+        "Home.Alone.1990.2160p.TrueHD.7.1.Atmos", "Home.Alone.1990.2160p.DDP7.1", "Home Alone 1990 2160p DTS-HD MA 7 1",
+        "Home.Alone.1990.2160p.TrueHD.Atmos", "Home.Alone.1990.2160p.DTS-X", "Home Alone 2160p [5.1, 7.1, 5.1]",
+    ]
+    for seven in sevens {
+        #expect(best(picker(.surround), seven, five) == five)
+        #expect(best(picker(.surround), stereo, seven) == seven)
+        #expect(best(picker(.atmos), five, seven) == seven)
+        #expect(picker(.surround).ranked([[stream(seven)]]).first?.note == "No 5.1 version")
+    }
+    // Atmos on 5.1 is normal 5.1 with something extra.
+    let atmos = "Home.Alone.1990.2160p.WEB-DL.DDP5.1.Atmos"
+    #expect(best(picker(.surround), five, atmos) == atmos)
+    #expect(best(picker(.surround), five, "Home.Alone.1990.2160p.TrueHD.Atmos.5.1") != five)
+}
+
+@Test func aSevenFromBeforeIsNotPickedAgain() {
+    var memory = ReleaseMemory()
+    memory.remember(stream("Show.S01E01.2160p.TrueHD.7.1-ABC", family: "one"), for: episode(1))
+    var picker = picker(.surround, title: "Show")
+    let five = stream("Show.S01E01.1080p.DDP5.1-XYZ", id: 2)
+    for number in [1, 2] {
+        picker.before = memory.before(episode(number))
+        #expect(
+            picker.ranked([[stream("Show.S01E01.2160p.TrueHD.7.1-ABC", family: "one", id: 1), five]]).first?.stream.id
+                == 2)
+    }
+}
+
 @Test func theAddonsOrderDecidesATie() {
     let names = ["A", "B", "C"].map { "Home.Alone.1990.1080p.DDP5.1-\($0)\($0)" }
     #expect(best(picker(.surround), names[1], names[0], names[2]) == names[1])
