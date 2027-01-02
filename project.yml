@@ -11,11 +11,10 @@ settings:
     CURRENT_PROJECT_VERSION: 1  # GitHub fills in its run number
     SWIFT_VERSION: "6.0"
 packages:
-  AetherEngine:
-    url: https://github.com/superuser404notfound/AetherEngine
-    exactVersion: 8.1.0  # its own dependencies are pinned in Package.resolved
   BijouCore:
     path: BijouCore
+  BijouPlayer:
+    path: BijouPlayer  # brings AetherEngine, pinned there and in Package.resolved
 targets:
   BijouTV:
     type: application
@@ -24,7 +23,6 @@ targets:
       - path: App/TV
         excludes: [Licenses, Clips]
       - path: App/Shared
-      - path: Player
       - path: App/TV/Licenses
         type: folder
         buildPhase: resources
@@ -32,9 +30,8 @@ targets:
         type: folder
         buildPhase: resources
     dependencies:
-      - package: AetherEngine
-        product: AetherEngine
       - package: BijouCore
+      - package: BijouPlayer
     info:
       path: Generated/TV-Info.plist
       properties:

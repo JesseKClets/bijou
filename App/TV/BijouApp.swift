@@ -1,3 +1,4 @@
+import BijouPlayer
 import SwiftUI
 
 @main

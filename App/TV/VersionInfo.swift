@@ -1,7 +1,8 @@
 import BijouCore
+import BijouPlayer
 import SwiftUI
 
-/// Which version this is, in the panel under the bar of Apple's player. Never the link.
+/// Which version this is, in the player under Version. Never the link.
 struct VersionInfo: View {
     @ObservedObject var player: Player
     let video: Video

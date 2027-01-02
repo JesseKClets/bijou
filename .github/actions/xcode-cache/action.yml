@@ -22,5 +22,5 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .cache/compiled
-        key: ${{ inputs.kind }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.resolved') }}-${{ hashFiles('project.yml', 'App/**/*.swift', 'Player/**', 'BijouCore/Sources/**') }}
+        key: ${{ inputs.kind }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.resolved') }}-${{ hashFiles('project.yml', 'App/**/*.swift', 'BijouPlayer/Package.swift', 'BijouPlayer/Sources/**', 'BijouCore/Sources/**') }}
         restore-keys: ${{ inputs.kind }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.resolved') }}-

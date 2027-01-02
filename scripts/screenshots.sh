@@ -5,7 +5,7 @@ set -euo pipefail
 shots=$1 clips=$2
 # Nothing means all. A name that does not exist is an error, so a typo never looks like a passed check.
 wanted=" ${3:-} "
-all=" pairing $(grep -oE '^page [a-z]+' "$0" | cut -d' ' -f2 | tr '\n' ' ') "
+all=" pairing player-controls player-scrub player-subtitles player-audio player-details $(grep -oE '^page [a-z]+' "$0" | cut -d' ' -f2 | tr '\n' ' ') "
 for name in $wanted; do
   [[ $all == *" $name "* ]] || { echo "No screen called $name. There is:$all" >&2; exit 1; }
 done
@@ -58,10 +58,11 @@ page() {
     said "$log" "READY $screen" 25 || { echo "$name: FAILED" >&2; failed=1; return 0; }
   fi
   echo "$name: ready after ${SECONDS}s"
-  [[ $picture == still ]] || sleep 0.5  # lets the player draw
+  [[ $picture == still ]] || sleep "$settle"  # lets the player draw
   "$picture" "$shots/$name.png"
 }
 failed=0
+settle=0.5
 
 # One real pairing: read the address, and send a link like a phone does.
 pairing() {
@@ -97,8 +98,12 @@ page episodes title still -series tt0944947 -episodes tt0944947
 page streams streams still -play tt0099785 "${addon[@]}"
 page player player shoot -play tt0099785 "${addon[@]}" -autoplay YES
 page subtitles subtitles shoot -play tt0099785 "${addon[@]}" -autoplay YES -captions en
-page tracks tracks shoot -play tt0099785 "${addon[@]}" -autoplay YES -tracklist YES
-page version player shoot -play tt0099785 "${addon[@]}" -autoplay YES -version YES
+# What the remote opens in the player. Each needs a moment after the film began.
+for part in controls scrub subtitles audio details; do
+  settle=3
+  page "player-$part" player shoot -play tt0099785 "${addon[@]}" -autoplay YES -player "$part"
+done
+settle=0.5
 page search search still -tab search -search "home alone"
 page setup setup still -setupDone NO
 page choices choices still -tab settings -choices YES
@@ -107,7 +112,7 @@ page pick player shoot -pick tt0099785 -length 30 "${addon[@]}"
 page tries streams still -pick tt0099785 -length 6000 "${addon[@]}"
 # Measures a server with a known speed, and offers a smaller version.
 page speed speed still -probe http://localhost:8099/slow
-# The end of an episode, in our own view.
+# The end of an episode.
 page next next still -next tt0944947 -length 30 "${addon[@]}" -autoplay YES
 page error error still -play tt0099785 "${addon[@]}" -autoplay YES -broken YES
 page offer offer shoot -play tt0099785 "${addon[@]}" -autoplay YES -waits YES

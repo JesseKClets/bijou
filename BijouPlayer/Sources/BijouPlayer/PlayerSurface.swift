@@ -1,25 +1,14 @@
 import AetherEngine
-import BijouCore
-import Combine
-import Foundation
+import PlayerRules
+import SwiftUI
 
-/// The sound and subtitles of a video, and which are on.
-struct Tracks: Equatable {
-    enum Subtitle: Hashable {
-        case off
-        case track(MediaTrack.ID)
-        case file(SubtitleFile)
-    }
+/// Only the picture.
+public struct PlayerSurface: View {
+    @ObservedObject private var player: Player
 
-    var sounds: [MediaTrack] = []
-    var sound: MediaTrack.ID?
-    /// In the video itself.
-    var subtitles: [MediaTrack] = []
-    /// From add-ons.
-    var groups: [SubtitleGroup] = []
-    var subtitle = Subtitle.off
+    public init(player: Player) { self.player = player }
 
-    var hasSubtitles: Bool { !subtitles.isEmpty || !groups.isEmpty }
+    public var body: some View { AetherPlayerSurface(engine: player.engine) }
 }
 
 extension MediaTrack {

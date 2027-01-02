@@ -1,15 +1,18 @@
 import AetherEngine
 import Combine
+import PlayerRules
 import SwiftUI
 
 /// The subtitles over the picture, in the style from the Apple TV's settings (Accessibility, Subtitles and Captioning).
 struct SubtitleView: View {
+    private let player: Player
     @StateObject private var feed: SubtitleFeed
 
     /// How much of the bottom is taken, from 0 to 1.
     private let covered: Double
 
     init(player: Player, covered: Double = 0) {
+        self.player = player
         _feed = StateObject(wrappedValue: SubtitleFeed(player))
         self.covered = covered
     }
@@ -38,7 +41,7 @@ struct SubtitleView: View {
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .saysReady("subtitles", !feed.texts.isEmpty)
+        .onChange(of: feed.texts.isEmpty) { _, isEmpty in if !isEmpty { player.subtitlesAreShown() } }
     }
 
     private func lines(_ cues: [SubtitleCue], height: Double) -> some View {

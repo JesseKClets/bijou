@@ -1,6 +1,5 @@
-import AVKit
 import BijouCore
-import Combine
+import BijouPlayer
 import SwiftUI
 
 struct Video: Identifiable {
@@ -31,7 +30,8 @@ struct Video: Identifiable {
     var start: Double?
 }
 
-/// Plays one video on the whole screen: in Apple's player, or in our own view if Apple's cannot show the picture.
+/// Plays one video on the whole screen, and decides what the player cannot know: where to start, what to remember, and
+/// what comes next.
 struct VideoScreen: View {
     let video: Video
     /// Whether the real video plays, and its language if the user wants another one. Called once.
@@ -45,8 +45,8 @@ struct VideoScreen: View {
     var onNext: () -> Void = {}
     /// The credits.
     @State private var isAtEnd = false
-    /// Our own view has no button for it, so it asks at the end.
-    @State private var asksNext = false
+    /// The user closed the button for the next episode.
+    @State private var refusedNext = false
     @State private var hasResult = false
     /// Counts up when the user tries again.
     @State private var attempt = 0
@@ -55,7 +55,7 @@ struct VideoScreen: View {
     @State private var offer: Pick?
     /// The picture is there. Loading after a jump does not count.
     @State private var hasStarted = false
-    @StateObject private var player = Player(screen: .system)
+    @StateObject private var player = Player(for: .film)
     @State private var showsSound = false
     @State private var shownSound: String?
     @Environment(\.dismiss) private var dismiss
@@ -68,35 +68,42 @@ struct VideoScreen: View {
         picture
             .ignoresSafeArea()
             .task(id: attempt) {
-                let start = failedAt ?? video.start ?? video.playable.flatMap(watched.history.position)
-                let choice = video.playable.map { memory.choice(for: $0.title.id) } ?? .init()
-                await player.play(
-                    video.url, headers: video.headers, name: video.name, from: start,
-                    choice: choice,
-                    speaking: video.playable.map { picks.picker(for: $0).spoken(chosen: choice.audio) } ?? [])
+                var film = film
+                film.start = failedAt ?? video.start ?? video.playable.flatMap(watched.history.position)
+                film.choice = video.playable.map { memory.choice(for: $0.title.id) } ?? .init()
+                film.languages = video.playable.map { picks.picker(for: $0).spoken(chosen: film.choice.audio) } ?? []
+                await player.play(film)
             }
             .task(id: attempt) {
-                guard let playable = video.playable, player.tracks.groups.isEmpty else { return }
+                guard let playable = video.playable, player.tracks.files.isEmpty else { return }
                 let files = await Fetch.subtitles(playable, from: video.addons)
                 guard !Task.isCancelled, !files.isEmpty else { return }
                 let languages = Locale.preferredLanguages.compactMap { Language($0) }
-                player.add(SubtitleGroup.groups(files, for: video.version, preferring: languages))
+                player.add(
+                    SubtitleGroup.groups(files, for: video.version, preferring: languages).map { group in
+                        SubtitleSources(
+                            language: group.language,
+                            files: SubtitleFile.named(group.files).map {
+                                SubtitleSource(url: $0.item.url, language: $0.item.language, name: $0.name)
+                            })
+                    })
             }
             .task(id: attempt) { if !hasResult { await watchStart() } }
             .task(id: next == nil) {
                 while next != nil, !Task.isCancelled {
-                    isAtEnd = WatchHistory.isAtEnd(player.position, of: player.duration)
+                    let isNow = WatchHistory.isAtEnd(player.position, of: player.duration)
+                    if isNow != isAtEnd {
+                        isAtEnd = isNow
+                        refusedNext = false
+                    }
                     try? await Task.sleep(for: .seconds(1))
                 }
             }
-            .modifier(NextQuestion(isShown: $asksNext, name: next?.episode, play: onNext) { dismiss() })
             .onChange(of: isRight && (player.status == .playing || player.status == .paused)) { _, shows in
                 guard !hasStarted, shows else { return }
                 withAnimation(.easeOut(duration: 0.6)) { hasStarted = true }
             }
-            .modifier(
-                SmallerOffer(player: player, hasResult: hasResult, offer: $offer, find: smaller, play: playSmaller)
-            )
+            .modifier(SmallerOffer(player: player, hasResult: hasResult, offer: $offer, find: smaller))
             .onChange(of: player.choice) { _, choice in
                 if let playable = video.playable { memory.remember(choice, for: playable.title.id) }
             }
@@ -125,13 +132,9 @@ struct VideoScreen: View {
                 // A clip that ends at once is for `watchStart`, which goes on to the next version.
                 guard status == .ended, hasResult || !video.isPick else { return }
                 remember(ended: true)
-                guard next != nil, player.drawsOwnPicture else { return dismiss() }
                 offer = nil
-                Task {
-                    // Whatever was open needs a moment to close.
-                    try? await Task.sleep(for: .milliseconds(600))
-                    asksNext = true
-                }
+                // The last picture stays, with the button for the next episode.
+                if !offersNext { dismiss() }
             }
             .onDisappear {
                 if player.status != .ended { remember() }
@@ -139,6 +142,8 @@ struct VideoScreen: View {
                 player.stop()
             }
             .saysReady("player", showsSound)
+            .saysReady("subtitles", player.hasShownSubtitles)
+            .saysReady("next", offersNext)
             .saysReady("error", player.status == .failed && (hasResult || !video.isPick))
     }
 
@@ -156,10 +161,8 @@ struct VideoScreen: View {
                     Button("Try Again", action: tryAgain)
                     Button("Back") { dismiss() }
                 }
-            } else if player.drawsOwnPicture {
-                OwnPicture(player: player, video: video)
             } else {
-                SystemPlayer(player: player, video: video, actions: actions)
+                playerView
             }
             if !hasStarted, player.status != .failed || (video.isPick && !hasResult) {
                 StartView(name: video.name, picture: video.playable?.picture)
@@ -228,12 +231,40 @@ struct VideoScreen: View {
         onResult(plays, other)
     }
 
-    /// Shown by Apple's player, at the bottom of the picture.
-    private var actions: [PlayerAction] {
-        var actions: [PlayerAction] = []
-        if offer != nil { actions.append(PlayerAction(title: "Play a Smaller Version") { playSmaller() }) }
-        if isAtEnd, next != nil { actions.append(PlayerAction(title: "Next Episode") { onNext() }) }
-        return actions
+    private var playerView: some View {
+        let view = PlayerView(
+            player: player, video: film, offers: offers, onCloseOffers: closeOffers, onExit: { dismiss() },
+            details: video.about.isEmpty ? nil : VersionInfo(player: player, video: video))
+        #if DEBUG
+            // `-player scrub` at launch opens a part of the controls, for the simulator check.
+            return view.demo(UserDefaults.standard.string(forKey: "player").flatMap(PlayerDemo.init))
+        #else
+            return view
+        #endif
+    }
+
+    /// What the player has to know.
+    private var film: PlayerVideo {
+        let playable = video.playable
+        let episode = [playable?.episode, playable?.episodeName].compactMap { $0 }.joined(separator: "  ·  ")
+        return PlayerVideo(
+            url: video.url, headers: video.headers, title: playable?.title.name ?? video.name,
+            subtitle: episode.isEmpty ? nil : episode)
+    }
+
+    private var offersNext: Bool { next != nil && !refusedNext && (isAtEnd || player.status == .ended) }
+
+    private var offers: [PlayerOffer] {
+        var offers: [PlayerOffer] = []
+        if offer != nil { offers.append(PlayerOffer(id: "smaller", title: "Play a Smaller Version") { playSmaller() }) }
+        if offersNext { offers.append(PlayerOffer(id: "next", title: "Next Episode", run: onNext)) }
+        return offers
+    }
+
+    private func closeOffers() {
+        offer = nil
+        if offersNext { refusedNext = true }
+        if player.status == .ended { dismiss() }
     }
 
     private func tryAgain() {
@@ -246,7 +277,7 @@ struct VideoScreen: View {
     }
 
     private func playSmaller() {
-        // The alert can empty the offer before this runs.
+        // The offer can go away right before this runs.
         guard let pick = offer ?? smaller() else { return }
         offer = nil
         let spot = player.position
@@ -262,22 +293,13 @@ struct VideoScreen: View {
     }
 }
 
-/// Offers a smaller version when the video keeps stopping to load. Apple's player has its own button for it.
+/// Offers a smaller version when the video keeps stopping to load.
 private struct SmallerOffer: ViewModifier {
     @ObservedObject var player: Player
     let hasResult: Bool
     @Binding var offer: Pick?
     let find: () -> Pick?
-    let play: () -> Void
     @Environment(PickStore.self) private var picks
-
-    private var isAsking: Binding<Bool> {
-        Binding {
-            offer != nil && player.drawsOwnPicture
-        } set: {
-            if !$0 { offer = nil }
-        }
-    }
 
     func body(content: Content) -> some View {
         content
@@ -286,13 +308,9 @@ private struct SmallerOffer: ViewModifier {
                 picks.learn(speed: player.speed, hadToWait: true)
                 offer = find()
             }
-            .alert("This keeps stopping to load", isPresented: isAsking) {
-                Button("Play a Smaller Version", action: play)
-                Button("Keep Watching", role: .cancel) {}
-            }
             .task(id: offer == nil) {
-                // Apple's button has no way to say no, so it goes away by itself.
-                guard offer != nil, !player.drawsOwnPicture else { return }
+                // Nobody wants a button over the whole film.
+                guard offer != nil else { return }
                 try? await Task.sleep(for: .seconds(20))
                 if !Task.isCancelled { offer = nil }
             }
@@ -303,213 +321,5 @@ private struct SmallerOffer: ViewModifier {
                     if hasResult, UserDefaults.standard.bool(forKey: "waits") { offer = find() }
                 }
             #endif
-    }
-}
-
-/// Asks at the end of an episode, in our own view.
-private struct NextQuestion: ViewModifier {
-    @Binding var isShown: Bool
-    let name: String?
-    let play: () -> Void
-    let close: () -> Void
-
-    func body(content: Content) -> some View {
-        content
-            .alert(name ?? "", isPresented: $isShown) {
-                Button("Next Episode", action: play)
-                Button("Done", role: .cancel, action: close)
-            }
-            .saysReady("next", isShown)
-    }
-}
-
-/// A button that Apple's player shows over the picture.
-private struct PlayerAction {
-    let title: String
-    let run: @MainActor () -> Void
-}
-
-/// Apple's player screen. It also starts the sound, see "Who owns the audio session" in the engine's guide.
-private struct SystemPlayer: UIViewControllerRepresentable {
-    let player: Player
-    let video: Video
-    let actions: [PlayerAction]
-
-    @MainActor final class Coordinator {
-        var links: Set<AnyCancellable> = []
-        let panel = Panel()
-    }
-
-    /// The panel under Apple's bar.
-    @MainActor final class Panel: ObservableObject { @Published var isOpen = false }
-
-    private struct Subtitles: View {
-        let player: Player
-        @ObservedObject var panel: Panel
-        var body: some View { SubtitleView(player: player, covered: panel.isOpen ? 0.55 : 0) }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeUIViewController(context: Context) -> AVPlayerViewController {
-        let controller = AVPlayerViewController()
-        // The engine switches the TV to the right frame rate and HDR itself.
-        controller.appliesPreferredDisplayCriteriaAutomatically = false
-        controller.allowsPictureInPicturePlayback = false
-        // Directly, and not through a SwiftUI update, so it is there before the engine starts to play.
-        player.$systemPlayer.sink { [weak controller] in controller?.player = $0 }
-            .store(in: &context.coordinator.links)
-        player.$tracks.removeDuplicates().combineLatest(player.$shift)
-            .sink { [weak controller, weak player] tracks, shift in
-                guard let player else { return }
-                controller?.transportBarCustomMenuItems = TrackMenus.items(tracks, shift: shift, player: player)
-            }
-            .store(in: &context.coordinator.links)
-        let panel = context.coordinator.panel
-        addSubtitles(to: controller, above: panel)
-        if !video.about.isEmpty {
-            let version = UIHostingController(
-                rootView: VersionInfo(player: player, video: video)
-                    .background(.regularMaterial, in: .rect(cornerRadius: 24))
-                    .onAppear { panel.isOpen = true }
-                    .onDisappear { panel.isOpen = false })
-            version.title = "Version"
-            version.view.backgroundColor = .clear
-            version.preferredContentSize = CGSize(width: 0, height: 350)
-            controller.customInfoViewControllers = [version]
-        }
-        return controller
-    }
-
-    /// Between the picture and the buttons.
-    private func addSubtitles(to controller: AVPlayerViewController, above panel: Panel) {
-        guard let space = controller.contentOverlayView else { return }
-        let subtitles = UIHostingController(rootView: Subtitles(player: player, panel: panel))
-        subtitles.view.backgroundColor = .clear
-        subtitles.view.isUserInteractionEnabled = false
-        subtitles.view.frame = space.bounds
-        subtitles.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        controller.addChild(subtitles)
-        space.addSubview(subtitles.view)
-        subtitles.didMove(toParent: controller)
-    }
-
-    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
-        guard controller.contextualActions.map(\.title) != actions.map(\.title) else { return }
-        controller.contextualActions = actions.map { action in
-            UIAction(title: action.title) { _ in action.run() }
-        }
-    }
-
-    static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: Coordinator) {
-        coordinator.links = []
-        controller.player = nil
-    }
-}
-
-/// For formats that Apple's player shows as a black screen. Simple controls: play, pause, and 10 seconds back or on.
-private struct OwnPicture: View {
-    @ObservedObject var player: Player
-    let video: Video
-    private var name: String { video.name }
-    @State private var touched = Date.now
-    @State private var showsControls = true
-    @State private var showsTracks = false
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        PlayerSurface(player: player)
-            .overlay { SubtitleView(player: player, covered: showsControls || player.status == .paused ? 0.27 : 0) }
-            .overlay(alignment: .bottom) {
-                if showsControls || player.status == .paused { controls }
-            }
-            .focusable()
-            .focused($isFocused)
-            .onAppear {
-                isFocused = true
-            }
-            // No screen saver during a film, but a paused or finished one may get it.
-            .onChange(of: player.status, initial: true) { _, status in
-                UIApplication.shared.isIdleTimerDisabled = status != .paused && status != .ended
-                // The question about the next episode cannot open over it.
-                if status == .ended { showsTracks = false }
-            }
-            .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
-            .onTapGesture { toggle() }
-            .onPlayPauseCommand { toggle() }
-            .onMoveCommand { direction in
-                switch direction {
-                case .left: skip(-10)
-                case .right: skip(10)
-                default:
-                    touched = .now
-                    showsTracks = true
-                }
-            }
-            .sheet(isPresented: $showsTracks) {
-                TrackList(player: player, video: video)
-            }
-            #if DEBUG
-                // `-version YES` at launch shows the panel that Apple's player has, for screenshots.
-                .overlay(alignment: .top) {
-                    if UserDefaults.standard.bool(forKey: "version") {
-                        VersionInfo(player: player, video: video).frame(height: 350)
-                        .background(.regularMaterial, in: .rect(cornerRadius: 24)).padding(60)
-                    }
-                }
-                // `-tracklist YES` at launch opens the list, for screenshots.
-                .onChange(of: player.tracks.groups.isEmpty, initial: true) { _, isEmpty in
-                    if !isEmpty, UserDefaults.standard.bool(forKey: "tracklist") { showsTracks = true }
-                }
-            #endif
-            .task(id: touched) {
-                showsControls = true
-                try? await Task.sleep(for: .seconds(4))
-                if !Task.isCancelled { showsControls = false }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(name)
-            .accessibilityValue(player.status == .paused ? "Paused" : "Playing")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAdjustableAction { skip($0 == .increment ? 10 : -10) }
-            .accessibilityAction(named: "Subtitles and Audio") { showsTracks = true }
-    }
-
-    private var controls: some View {
-        TimelineView(.periodic(from: .now, by: 0.5)) { _ in
-            VStack(alignment: .leading, spacing: 16) {
-                Label(name, systemImage: player.status == .paused ? "pause.fill" : "play.fill").font(.headline)
-                ProgressView(value: progress)
-                HStack {
-                    Text(time(player.position))
-                    Spacer()
-                    Text(time(player.duration))
-                }
-                .font(.caption.monospacedDigit())
-            }
-            .padding(40)
-            .background(.regularMaterial, in: .rect(cornerRadius: 24))
-            .padding(60)
-        }
-    }
-
-    private var progress: Double {
-        let part = player.position / player.duration
-        return part.isFinite ? min(max(part, 0), 1) : 0
-    }
-
-    private func time(_ seconds: Double) -> String {
-        Duration.seconds(seconds.isFinite ? max(seconds, 0) : 0).formatted(.time(pattern: .hourMinuteSecond))
-    }
-
-    private func toggle() {
-        touched = .now
-        showsControls = true
-        player.togglePlayPause()
-    }
-
-    private func skip(_ seconds: Double) {
-        touched = .now
-        player.skip(seconds)
     }
 }
