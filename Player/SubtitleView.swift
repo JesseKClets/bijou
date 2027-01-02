@@ -10,7 +10,7 @@ struct SubtitleView: View {
     private let isRaised: Bool
 
     init(player: Player, isRaised: Bool = false) {
-        _feed = StateObject(wrappedValue: SubtitleFeed(player.engine))
+        _feed = StateObject(wrappedValue: SubtitleFeed(player))
         self.isRaised = isRaised
     }
 
@@ -66,9 +66,10 @@ private final class SubtitleFeed: ObservableObject {
     private let engine: AetherEngine
     private var watching: SubtitleCaptionStyle.Observation?
 
-    init(_ engine: AetherEngine) {
-        self.engine = engine
-        let cues = engine.$subtitleCues.combineLatest(engine.clock.$sourceTime, engine.$isSubtitleActive)
+    init(_ player: Player) {
+        engine = player.engine
+        let time = engine.clock.$sourceTime.combineLatest(player.$shift).map { $0 - $1.seconds }
+        let cues = engine.$subtitleCues.combineLatest(time, engine.$isSubtitleActive)
             .map { cues, now, isOn in isOn ? cues.filter { $0.startTime <= now && now < $0.endTime } : [] }
             .removeDuplicates()
         cues.map { $0.filter { $0.text?.isEmpty == false } }.assign(to: &$texts)

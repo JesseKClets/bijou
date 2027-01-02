@@ -4,6 +4,8 @@ import Foundation
 public struct Pick: Sendable, Equatable {
     public let stream: MediaStream
     public let note: String?
+    /// Why Bijou picked it, in one line.
+    public var why = ""
 }
 
 /// Puts the versions of one film or episode in the order to try them.
@@ -42,6 +44,18 @@ public struct Picker: Sendable {
             .compactMap { order, stream in judge(stream, order: order) }
             .sorted { $0.key.lexicographicallyPrecedes($1.key) }
             .map(\.pick)
+    }
+
+    /// For a film that keeps stopping to load. Nothing if there is no clearly smaller version.
+    public func smaller(than current: MediaStream, in lists: [[MediaStream]]) -> Pick? {
+        var picker = self
+        picker.before = .init()
+        let now = Release(current, title: title)
+        return picker.ranked(lists).first { pick in
+            let other = Release(pick.stream, title: title)
+            if let size = now.size, let smaller = other.size { return smaller <= size * 0.7 }
+            return now.resolution != .unknown && other.resolution != .unknown && other.resolution < now.resolution
+        }
     }
 
     private func judge(_ stream: MediaStream, order: Int) -> (key: [Double], pick: Pick)? {
@@ -84,7 +98,19 @@ public struct Picker: Sendable {
             } else if settings.speakers == .surround || settings.speakers == .atmos, release.sound < .surround {
                 release.sound == .stereo ? "No 5.1 version" : "Maybe not 5.1"
             } else { nil }
-        return (key, Pick(stream: stream, note: note))
+        let why =
+            if let note {
+                note
+            } else if familiar == 0 {
+                "You watched this one before"
+            } else if isSame {
+                "Like the one you watched before"
+            } else if speed != nil, need != nil {
+                "Fits your TV, speakers and connection"
+            } else {
+                "Fits your TV and speakers"
+            }
+        return (key, Pick(stream: stream, note: note, why: why))
     }
 
     private func soundRank(_ release: Release) -> Double {
@@ -138,6 +164,7 @@ public struct Tries: Sendable {
     public init() {}
 
     public var hasTried: Bool { !tried.isEmpty }
+    public func hasTried(_ stream: MediaStream) -> Bool { tried.contains(stream.url) }
     public var isOver: Bool { tried.count >= Self.limit }
 
     /// Nothing after three tries, or if there is nothing left.

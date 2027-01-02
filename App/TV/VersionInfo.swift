@@ -16,9 +16,12 @@ struct VersionInfo: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(video.name).font(.headline).lineLimit(1)
                 if let description = details?.description { Text(description).font(.caption).lineLimit(2) }
+                if let film = details?.facts, !film.isEmpty {
+                    Text(film.joined(separator: "  ·  ")).font(.caption).lineLimit(1)
+                }
                 // The length and the picture can be known a little later, and the player does not say when.
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    Text(facts.joined(separator: "  ·  ")).font(.caption).bold().lineLimit(2)
+                    Text(facts.joined(separator: "  ·  ")).font(.caption).bold().lineLimit(1)
                 }
                 if !sounds.isEmpty { Text("Audio: " + sounds.joined(separator: ", ")).font(.caption).lineLimit(1) }
                 // The name as the add-on writes it.
@@ -37,8 +40,7 @@ struct VersionInfo: View {
 
     private var facts: [String] {
         let size = video.size
-        return (details?.facts ?? [])
-            + [size.flatMap(PictureFormat.bytes)].compactMap { $0 }
+        return [size.flatMap(PictureFormat.bytes)].compactMap { $0 }
             + player.pictureFacts
             + [player.sound, size.flatMap { PictureFormat.speed(size: $0, length: player.duration) }].compactMap { $0 }
     }

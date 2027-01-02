@@ -14,6 +14,10 @@ struct CatalogScreen: View {
     @State private var store: CatalogStore
     @State private var attempt = 0
     @State private var router: Router
+    @State private var home = HomeStore()
+    /// The focus is not in the rows with posters.
+    @State private var isAtTop = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(place: CatalogRow.Place, library: AddonLibrary) {
         self.place = place
@@ -30,22 +34,43 @@ struct CatalogScreen: View {
         }
         // `-play tt0099785` opens the streams of that film.
         if place == .home, let id = UserDefaults.standard.string(forKey: "play") {
-            path.append(Versions(playable: Playable(film: Title(id: id, kind: .film, name: "Home Alone"))))
+            path.append(Versions(playable: Self.test(id)))
+        }
+        if place == .home, let id = UserDefaults.standard.string(forKey: "next"), let first = Self.firstEpisode(id) {
+            path.append(Versions(playable: first))
         }
         // `-pick tt0099785` lets Bijou pick one. `-length` is how long the film should be, in seconds.
         if place == .home, let id = UserDefaults.standard.string(forKey: "pick") {
             let length = UserDefaults.standard.double(forKey: "length")
-            path.append(
-                Playable(film: Title(id: id, kind: .film, name: "Home Alone"), length: length > 0 ? length : nil))
+            path.append(Self.test(id, length: length > 0 ? length : nil))
         }
         _router = State(initialValue: Router(path))
+    }
+
+    /// `-next tt0944947` opens the streams of its first episode.
+    private static func firstEpisode(_ id: String) -> Playable? {
+        let json = #"""
+            {"meta":{"id":"\#(id)","type":"series","name":"Series","videos":[{"id":"\#(id):1:1","season":1,"episode":1}]}}
+            """#
+        guard let series = try? TitleDetails(json: Data(json.utf8)), let episode = series.seasons.first?.episodes.first
+        else { return nil }
+        let length = UserDefaults.standard.double(forKey: "length")
+        return Playable(episode, of: series.title, length: length > 0 ? length : nil)
+    }
+
+    private static func test(_ id: String, length: Double? = nil) -> Playable {
+        var film = Playable(film: Title(id: id, kind: .film, name: "Home Alone"), length: length)
+        film.picture = URL(string: "https://images.metahub.space/background/medium/\(id)/img")
+        return film
     }
 
     var body: some View {
         NavigationStack(path: $router.path) { content.titleDestinations(library) }
             .environment(router)
             .task(id: Load(addons: library.addresses, attempt: attempt)) { await store.load(from: library.addresses) }
-            .saysReady("home", store.phase == .ready)
+            // The rows are new then, and the list is at the top again.
+            .onChange(of: Load(addons: library.addresses, attempt: attempt)) { isAtTop = true }
+            .saysReady("home", store.phase == .ready && (place != .home || home.shown != nil))
     }
 
     @ViewBuilder private var content: some View {
@@ -58,26 +83,56 @@ struct CatalogScreen: View {
                 Button("Try Again") { attempt += 1 }
             }
         } else {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 40) {
-                    if place == .home, !watched.history.unfinished.isEmpty {
-                        ContinueRow(watched: watched)
+            ScrollViewReader { scroll in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 40) {
+                        if place == .home {
+                            HomeTop(
+                                name: top.name, items: top.items, store: home, addons: library.addresses,
+                                attempt: attempt, remove: watched.remove
+                            ) {
+                                guard !isAtTop else { return }
+                                isAtTop = true
+                                // All of it, and not only the row.
+                                withAnimation(reduceMotion ? nil : .default) {
+                                    scroll.scrollTo(HomeTop.id, anchor: .top)
+                                }
+                            }
+                            .id(HomeTop.id)
+                        } else if store.rows.isEmpty {
+                            PosterRow(title: " ", titles: nil)
+                        }
+                        if store.rows.isEmpty { PosterRow(title: " ", titles: nil) }
+                        ForEach(rows) { PosterRow(title: $0.title, titles: $0.titles) { isAtTop = false } }
                     }
-                    if store.rows.isEmpty {
-                        PosterRow(title: " ", titles: nil)
-                        PosterRow(title: " ", titles: nil)
-                    }
-                    ForEach(store.rows) { PosterRow(title: $0.title, titles: $0.titles) }
                 }
+                .scrollClipDisabled()
             }
-            .scrollClipDisabled()
+            .background { if place == .home { HomePicture(shown: home.shown, isVisible: isAtTop) } }
         }
+    }
+
+    /// What the user has not finished, or else the first row.
+    private var top: (name: String, items: [TopItem]?) {
+        let unfinished = watched.history.unfinished
+        if !unfinished.isEmpty {
+            return ("Continue Watching", unfinished.map { TopItem(title: $0.playable.title, entry: $0) })
+        }
+        return (store.rows.first?.title ?? " ", store.rows.first?.titles?.map { TopItem(title: $0) })
+    }
+
+    /// Without the one that is at the top already.
+    private var rows: [CatalogStore.Row] {
+        place == .home && watched.history.unfinished.isEmpty ? Array(store.rows.dropFirst()) : store.rows
     }
 }
 
 struct PosterRow: View {
     let title: String
     let titles: [Title]?
+    /// The focus came to this row.
+    var onFocus: () -> Void = {}
+    @FocusState private var focused: Title.ID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
@@ -85,7 +140,7 @@ struct PosterRow: View {
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 48) {
                     if let titles {
-                        ForEach(titles) { PosterCard(title: $0) }
+                        ForEach(titles) { PosterCard(title: $0).focused($focused, equals: $0.id) }
                     } else {
                         // Same size as the real thing, so nothing jumps.
                         ForEach(0..<6, id: \.self) { _ in PosterPlaceholder() }
@@ -98,5 +153,6 @@ struct PosterRow: View {
             .scrollDisabled(titles == nil)
         }
         .focusSection()
+        .onChange(of: focused) { _, id in if id != nil { onFocus() } }
     }
 }

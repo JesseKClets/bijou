@@ -43,8 +43,20 @@ final class Player: ObservableObject {
     /// What the user picked, to start with and to remember.
     @Published private(set) var choice = TrackChoice()
 
+    /// The video keeps stopping to load, so a smaller version would be better.
+    @Published private(set) var keepsWaiting = false
+    var hadToWait: Bool { waits.hadToWait }
+    /// What the connection reached at its best while playing.
+    var speed: Double? { speedMeter.speed }
+    private var speedMeter = SpeedMeter(span: 5)
+    private var waits = WaitCounter()
+
     let engine = AetherEngine()
     private let screen: Screen
+    /// Moves the subtitles for this video only.
+    @Published var shift = SubtitleShift.none {
+        didSet { readSubtitlesAhead() }
+    }
     private var skipTarget: Double?
     private var skipping: Task<Void, Never>?
     private var leaving: Set<AnyCancellable> = []
@@ -86,7 +98,13 @@ final class Player: ObservableObject {
                 return label?.isEmpty == false ? label : nil
             }
             .removeDuplicates().assign(to: &$sound)
-        // There is no button to shift subtitles yet, and without this the engine reads the video twice.
+        engine.diagnostics.$liveTelemetry.compactMap { $0?.demuxerBytesFetched }
+            .sink { [weak self] in self?.speedMeter.add(bytes: $0, at: ProcessInfo.processInfo.systemUptime) }
+            .store(in: &watching)
+        engine.$playbackPhase.removeDuplicates().scan((PlaybackPhase.idle, PlaybackPhase.idle)) { ($0.1, $1) }
+            .sink { [weak self] in self?.countWaits(from: $0.0, to: $0.1) }
+            .store(in: &watching)
+        // Otherwise the engine reads the video twice. Only needed for earlier subtitles, see `readSubtitlesAhead`.
         engine.maximumSubtitleAdvanceSeconds = 0
         engine.$audioTracks.combineLatest(engine.$activeAudioTrackIndex, engine.$subtitleTracks)
             .sink { [weak self] sounds, sound, subtitles in
@@ -99,6 +117,20 @@ final class Player: ObservableObject {
                 if tracks != self.tracks { self.tracks = tracks }
             }
             .store(in: &watching)
+    }
+
+    private func countWaits(from old: PlaybackPhase, to new: PlaybackPhase) {
+        let now = ProcessInfo.processInfo.systemUptime
+        func isJump(_ phase: PlaybackPhase) -> Bool { [.idle, .loading, .seeking].contains(phase) }
+        // Both the start and the end of it, because loading goes on after a jump.
+        if isJump(old) || isJump(new) { return waits.jump(at: now) }
+        switch new {
+        case .rebuffering, .stalled:
+            // Loading and then reconnecting is one wait.
+            guard old == .playing else { return }
+            if waits.wait(at: now) { keepsWaiting = true }
+        default: break
+        }
     }
 
     func play(_ url: URL, audio: AudioMode) async {
@@ -171,6 +203,13 @@ final class Player: ObservableObject {
         show(subtitle)
     }
 
+    /// Subtitles in the video itself have to be read before their time to show them earlier. Files are there completely.
+    private func readSubtitlesAhead() {
+        let isInVideo = if case .track = tracks.subtitle { true } else { false }
+        let ahead = isInVideo ? max(-shift.seconds, 0) : 0
+        if engine.maximumSubtitleAdvanceSeconds != ahead { engine.maximumSubtitleAdvanceSeconds = ahead }
+    }
+
     /// Files that add-ons found, the best first.
     func add(_ groups: [SubtitleGroup]) {
         tracks.groups = groups
@@ -191,6 +230,7 @@ final class Player: ObservableObject {
     private func show(_ subtitle: Tracks.Subtitle) {
         hasSubtitles = true
         tracks.subtitle = subtitle
+        readSubtitlesAhead()
         switch subtitle {
         case .off: engine.clearSubtitle()
         case .track(let id): engine.selectSubtitleTrack(index: id)
@@ -273,6 +313,16 @@ final class Player: ObservableObject {
         case .ended: .ended
         case .error: .failed
         }
+    }
+
+    /// Before loading the same video once more.
+    func startAgain() {
+        stop()
+        isLoaded = false
+        hasSubtitles = false
+        tracks.subtitle = .off
+        readSubtitlesAhead()
+        status = .loading
     }
 
     func stop() {

@@ -19,6 +19,20 @@ final class WatchStore {
                     Playable(film: Title(id: id, kind: .film, name: "Home Alone", poster: poster)),
                     position: 2400, duration: 6180, now: .now)
             }
+            // `-episodes tt0944947` finishes the first episode of its second season and starts the next one.
+            if let id = UserDefaults.standard.string(forKey: "episodes") {
+                let json = #"""
+                    {"meta":{"id":"\#(id)","type":"series","name":"Series","videos":[
+                    {"id":"\#(id):2:1","season":2,"episode":1},{"id":"\#(id):2:2","season":2,"episode":2}]}}
+                    """#
+                if let series = try? TitleDetails(json: Data(json.utf8)), let season = series.seasons.first {
+                    for (episode, position) in zip(season.episodes, [3290.0, 1200]) {
+                        history.record(
+                            Playable(episode, of: series.title), position: position, duration: 3300,
+                            now: .now + position / -1000)
+                    }
+                }
+            }
         #endif
     }
 

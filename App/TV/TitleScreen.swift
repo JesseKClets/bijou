@@ -32,7 +32,7 @@ struct TitleScreen: View {
         case .loading:
             // The name is known already. The rest gets its final size, so nothing jumps.
             VStack(alignment: .leading, spacing: 24) {
-                Heading(name: title.name, facts: [], description: nil)
+                Heading(name: title.name, facts: [], description: nil, isSeries: title.kind == .series)
                 ProgressView()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .frame(height: title.kind == .film ? TitleLayout.film : TitleLayout.series, alignment: .top)
@@ -40,13 +40,11 @@ struct TitleScreen: View {
             }
         case .ready(let details):
             VStack(alignment: .leading, spacing: 24) {
-                Heading(name: details.name, facts: details.facts, description: details.description)
                 if details.kind == .film {
-                    PlayButtons(playable: Playable(film: details.title(from: title), length: details.length))
-                        .frame(height: TitleLayout.film, alignment: .top)
+                    Heading(name: details.name, facts: details.facts, description: details.description)
+                    PlayButtons(playable: film(details)).frame(height: TitleLayout.film, alignment: .top)
                 } else {
-                    EpisodePicker(series: details, title: details.title(from: title))
-                        .frame(height: TitleLayout.series, alignment: .top)
+                    SeriesView(series: details, title: details.title(from: title))
                 }
             }
         case .failed:
@@ -56,6 +54,12 @@ struct TitleScreen: View {
                 Button("Try Again") { attempt += 1 }
             }
         }
+    }
+
+    private func film(_ details: TitleDetails) -> Playable {
+        var film = Playable(film: details.title(from: title), length: details.length)
+        film.picture = details.background
+        return film
     }
 
     private var background: some View {
@@ -85,24 +89,38 @@ struct TitleScreen: View {
 
 private enum TitleLayout {
     static let film: CGFloat = 100
-    static let series: CGFloat = 430
+    static let series: CGFloat = 450
 }
 
-private struct Heading: View {
+struct Heading: View {
     let name: String
     let facts: [String]
     let description: String?
+    /// One line for the name, because it changes with the episode and nothing may jump.
+    var isSeries = false
+    var lines = 3
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(name).font(.title).bold().lineLimit(2).accessibilityAddTraits(.isHeader)
-            Text(facts.isEmpty ? " " : facts.joined(separator: "  ·  ")).font(.caption).foregroundStyle(
-                .white.opacity(0.85))
+            Text(name).font(.title).bold()
+                .lineLimit(isSeries ? 1 : 2).minimumScaleFactor(isSeries ? 0.6 : 1)
+                .frame(height: isSeries ? 90 : nil, alignment: .bottomLeading)
+                .accessibilityAddTraits(.isHeader)
+            Text(facts.isEmpty ? " " : facts.joined(separator: "  ·  ")).font(.caption).lineLimit(1)
+                .foregroundStyle(.white.opacity(0.85))
             Text(description ?? " ")
                 .font(.callout)
-                .lineLimit(3, reservesSpace: true)
+                .lineLimit(lines, reservesSpace: true)
                 .frame(maxWidth: 1100, alignment: .leading)
         }
+    }
+}
+
+extension WatchHistory.Entry {
+    /// "1 h 3 min left"
+    var left: String {
+        let time = Duration.seconds(max(duration - position, 60))
+        return "\(time.formatted(.units(allowed: [.hours, .minutes], width: .narrow))) left"
     }
 }
 
@@ -112,67 +130,150 @@ private struct PlayButtons: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
+        let entry = watched.history.entries.first { $0.id == playable.id }
         HStack(spacing: 32) {
             NavigationLink(value: playable) {
-                Label(watched.history.position(of: playable) == nil ? "Play" : "Resume", systemImage: "play.fill")
+                Label(entry.map { "Resume, \($0.left)" } ?? "Play", systemImage: "play.fill")
             }
             .contextMenu { OtherVersionsButton(playable: playable) }
             .focused($isFocused)
-            OtherVersionsButton(playable: playable).controlSize(.small)
+            if entry != nil { NavigationLink("From the Start", value: FromStart(playable: playable)) }
+            OtherVersionsButton(playable: playable)
         }
         .focusSection()
         .onAppear { isFocused = true }
     }
 }
 
-private struct EpisodePicker: View {
+/// The seasons, the episodes of one of them, and the text about what is selected.
+private struct SeriesView: View {
+    private enum Focus: Hashable {
+        case season(Int)
+        case episode(Episode.ID)
+    }
+
     let series: TitleDetails
     let title: Title
+    @Environment(WatchStore.self) private var watched
+    /// Nothing until the user picks a season.
     @State private var chosen: Int?
+    /// Where the text stays when the focus is gone for a moment.
+    @State private var selected: Episode?
+    /// The season that was scrolled to its episode already. Coming back is not a reason to do that again.
+    @State private var placed: Int?
+    @FocusState private var focus: Focus?
 
-    /// The first season, until the user picks one.
-    private var season: Season? { series.seasons.first { $0.number == chosen } ?? series.seasons.first }
+    private var current: Episode? { watched.history.current(in: series, now: .now) }
+    private var season: Season? {
+        let number = chosen ?? current?.season
+        return series.seasons.first { $0.number == number } ?? series.seasons.first
+    }
 
     var body: some View {
-        if let season {
-            VStack(alignment: .leading, spacing: 40) {
-                if series.seasons.count > 1 {
-                    Menu(season.name) {
-                        ForEach(series.seasons) { other in
-                            Button(other.name) { chosen = other.number }
-                        }
+        VStack(alignment: .leading, spacing: 24) {
+            heading
+            Group {
+                if let season {
+                    VStack(alignment: .leading, spacing: 30) {
+                        seasons(season)
+                        episodes(season)
                     }
                 } else {
-                    Text(season.name).font(.headline)
+                    Text("There are no episodes yet.").foregroundStyle(.secondary).focusable()
                 }
-                EpisodeRow(title: title, length: series.length, season: season).id(season.number)
             }
-        } else {
-            Text("There are no episodes yet.").foregroundStyle(.secondary).focusable()
+            .frame(height: TitleLayout.series, alignment: .top)
+        }
+        .onChange(of: focus) { _, focus in
+            switch focus {
+            case .episode(let id): selected = season?.episodes.first { $0.id == id }
+            case .season: selected = nil
+            case nil: break
+            }
         }
     }
-}
 
-private struct EpisodeRow: View {
-    let title: Title
-    let length: Double?
-    let season: Season
-    @FocusState private var focused: Episode.ID?
+    @ViewBuilder private var heading: some View {
+        // At first the focus is not there yet.
+        if let selected = selected ?? (placed == nil ? current : nil) {
+            Heading(name: selected.name, facts: facts(selected), description: selected.description, isSeries: true)
+        } else {
+            Heading(name: series.name, facts: series.facts, description: series.description, isSeries: true)
+        }
+    }
 
-    var body: some View {
-        ScrollView(.horizontal) {
-            LazyHStack(alignment: .top, spacing: 40) {
-                ForEach(season.episodes) { episode in
-                    EpisodeCard(playable: Playable(episode, of: title, length: length), episode: episode)
-                        .focused($focused, equals: episode.id)
+    private func facts(_ episode: Episode) -> [String] {
+        let playable = playable(episode)
+        let time: String? =
+            if let entry = watched.history.entries.first(where: { $0.id == episode.id }) {
+                entry.left
+            } else {
+                playable.length.map {
+                    Duration.seconds($0).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
                 }
             }
+        return [series.name, playable.episode, time].compactMap { $0 }
+    }
+
+    private func playable(_ episode: Episode) -> Playable {
+        var playable = Playable(episode, of: title, length: series.length)
+        playable.picture = episode.thumbnail ?? series.background
+        return playable
+    }
+
+    @ViewBuilder private func seasons(_ season: Season) -> some View {
+        if series.seasons.count > 1 {
+            ScrollViewReader { scroll in
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 24) {
+                        ForEach(series.seasons) { other in
+                            Button(other.name) { chosen = other.number }
+                                .focused($focus, equals: .season(other.number))
+                                .opacity(other.number == season.number ? 1 : 0.6)
+                                .accessibilityAddTraits(other.number == season.number ? .isSelected : [])
+                                .id(other.number)
+                        }
+                    }
+                }
+                .scrollClipDisabled()
+                .frame(height: 70)
+                .focusSection()
+                // Going up from the episodes lands on their own season.
+                .defaultFocus($focus, .season(season.number))
+                .onAppear { scroll.scrollTo(season.number, anchor: .center) }
+            }
+        } else {
+            Text(season.name).font(.headline).frame(height: 70)
         }
-        .scrollClipDisabled()
-        .focusSection()
-        // The episodes are what people come for, so start there and not at the season.
-        .defaultFocus($focused, season.episodes.first?.id)
-        .onAppear { focused = season.episodes.first?.id }
+    }
+
+    private func episodes(_ season: Season) -> some View {
+        let start = season.number == current?.season ? current : season.episodes.first
+        return ScrollViewReader { scroll in
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 40) {
+                    ForEach(season.episodes) { episode in
+                        EpisodeCard(playable: playable(episode), episode: episode)
+                            .focused($focus, equals: .episode(episode.id))
+                            .id(episode.id)
+                    }
+                }
+            }
+            .scrollClipDisabled()
+            .focusSection()
+            .defaultFocus($focus, start.map { .episode($0.id) })
+            .task {
+                guard let start, placed != season.number else { return }
+                scroll.scrollTo(start.id, anchor: .center)
+                // Far away, the card has to be made first.
+                try? await Task.sleep(for: .milliseconds(50))
+                guard !Task.isCancelled else { return }
+                placed = season.number
+                // Picking another season keeps the focus on its button.
+                if chosen == nil { focus = .episode(start.id) }
+            }
+        }
+        .id(season.number)
     }
 }
 
@@ -187,6 +288,8 @@ private struct EpisodeCard: View {
         watched.history.entries.first { $0.id == episode.id }?.progress
     }
 
+    private var isFinished: Bool { watched.history.isFinished(episode.id) }
+
     private var upcoming: String? {
         guard let released = episode.released, !episode.isOut(now: .now) else { return nil }
         return released.formatted(date: .abbreviated, time: .omitted)
@@ -200,6 +303,12 @@ private struct EpisodeCard: View {
             }
             .frame(width: Self.width, height: Self.width * 9 / 16)
             .overlay(alignment: .bottom) { if let progress { WatchedBar(progress: progress) } }
+            .overlay(alignment: .topTrailing) {
+                if isFinished {
+                    Image(systemName: "checkmark.circle.fill").symbolRenderingMode(.palette)
+                        .foregroundStyle(.black, .white).padding(16)
+                }
+            }
             .clipShape(.rect(cornerRadius: 12))
             .hoverEffect(.highlight)
             Text("\(episode.number). \(episode.name)")
@@ -213,5 +322,6 @@ private struct EpisodeCard: View {
         .buttonStyle(.borderless)
         .contextMenu { OtherVersionsButton(playable: playable) }
         .accessibilityLabel("Episode \(episode.number), \(episode.name)")
+        .accessibilityValue(isFinished ? "Watched" : progress.map { "\(Int($0 * 100)) percent watched" } ?? "")
     }
 }

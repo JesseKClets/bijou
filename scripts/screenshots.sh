@@ -90,6 +90,7 @@ page continue home still -tab home -watched tt0099785
 page resume title still -film tt0099785 -watched tt0099785
 page film title still -film tt0099785
 page series title still -series tt0944947
+page episodes title still -series tt0944947 -episodes tt0944947
 page streams streams still -play tt0099785 "${addon[@]}"
 page player player shoot -play tt0099785 "${addon[@]}" -autoplay YES
 page subtitles subtitles shoot -play tt0099785 "${addon[@]}" -autoplay YES -captions en
@@ -101,6 +102,12 @@ page choices choices still -tab settings -choices YES
 page pick player shoot -pick tt0099785 -length 30 "${addon[@]}"
 # Every clip is far too short for this film, so after three tries the list comes.
 page tries streams still -pick tt0099785 -length 6000 "${addon[@]}"
+# Measures a server with a known speed, and offers a smaller version.
+page speed speed still -probe http://localhost:8099/slow
+# The end of an episode, in our own view.
+page next next still -next tt0944947 -length 30 "${addon[@]}" -autoplay YES
+page error error still -play tt0099785 "${addon[@]}" -autoplay YES -broken YES
+page offer offer shoot -play tt0099785 "${addon[@]}" -autoplay YES -waits YES
 
 cp ~/Library/Logs/DiagnosticReports/BijouTV*.ips "$shots/" 2>/dev/null && { echo "The app crashed" >&2; failed=1; }
 exit "$failed"

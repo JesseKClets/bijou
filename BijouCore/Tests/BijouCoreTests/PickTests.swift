@@ -370,3 +370,70 @@ private func sound(_ language: String?, _ title: String? = nil) -> MediaTrack {
 
 @Test(arguments: [("103 min", 6180), ("1h 43min", 6180), ("1 h", 3600), ("57", 3420), ("unknown", nil), ("", nil)])
 func runningTimesAreRead(text: String, seconds: Double?) { #expect(TitleDetails.seconds(text) == seconds) }
+
+// MARK: Speed
+
+@Test func aSmallerVersionIsClearlySmaller() {
+    let now = stream("Home.Alone.2160p 20 GB", id: 1), close = stream("Home.Alone.2160p 18 GB", id: 2)
+    let small = stream("Home.Alone.1080p 5 GB", id: 3)
+    #expect(picker().smaller(than: now, in: [[now, close, small]])?.stream.id == 3)
+    #expect(picker().smaller(than: now, in: [[now, close]]) == nil)
+    #expect(picker().smaller(than: stream("x 1080p"), in: [[stream("x 720p", id: 4)]])?.stream.id == 4)
+}
+
+@Test func speedIsTheBestStretch() {
+    var meter = SpeedMeter(span: 2)
+    for (time, bytes) in [(0, 0), (1, 1_000_000), (2, 3_000_000), (3, 5_000_000), (9, 5_000_000)] {
+        meter.add(bytes: Int64(bytes), at: Double(time))
+    }
+    #expect(meter.speed == 16_000_000)
+    meter.add(bytes: 10, at: 10)  // a new count
+    #expect(meter.speed == 16_000_000)
+    #expect(SpeedMeter(span: 1).speed == nil)
+}
+
+@Test func onlyWaitingLowersTheSavedSpeed() {
+    #expect(SpeedMeter.toSave(old: 50, measured: 20, hadToWait: false) == 50)
+    #expect(SpeedMeter.toSave(old: 50, measured: 20, hadToWait: true) == 20)
+    #expect(SpeedMeter.toSave(old: 50, measured: 80, hadToWait: false) == 80)
+    #expect(SpeedMeter.toSave(old: nil, measured: 20, hadToWait: false) == 20)
+    #expect(SpeedMeter.toSave(old: 50, measured: nil, hadToWait: true) == 50)
+}
+
+@Test func threeWaitsInFiveMinutesAreTooMany() {
+    var counter = WaitCounter()
+    counter.jump(at: 0)
+    let early = counter.wait(at: 3)
+    #expect(!early)
+    #expect(!counter.hadToWait)
+    #expect([5, 100, 200, 300].map { counter.wait(at: $0) } == [false, false, false, true])
+    #expect([1000, 1200, 1400, 1450].map { counter.wait(at: $0) } == [false, false, false, true])
+    #expect(counter.hadToWait)
+}
+
+@Test(arguments: [
+    ("Home.Alone.1990.2160p.DDP5.1.mkv\n💾 14 GB", "4K · Dolby 5.1 · 14 GB"),
+    ("Home.Alone.1990.2160p.TrueHD.7.1.Atmos\n💾 61.24 GB", "4K · Dolby Atmos 7.1 · 61 GB"),
+    ("Home.Alone.1990.1080p.DTS-HD.MA.5.1\n💾 8.52 GB", "1080p · DTS 5.1 · 8.5 GB"),
+    ("Home Alone 720p AAC2.0\n💾 700 MB", "720p · Stereo · 700 MB"), ("Home.Alone.1990.1080p.DTS", "1080p · DTS"),
+    ("Home.Alone", "Unknown version"), ("", "Unknown version"), ("Home Alone 💾 0 GB", "Unknown version"),
+    ("Home Alone 1080p 💾 2 GB", "1080p · 2 GB"),
+])
+func versionsHaveShortNames(details: String, label: String) {
+    #expect(Release(stream(details, "[TB+] Torrentio"), title: "Home Alone").label == label)
+}
+
+@Test func whatToKnowBeforeChoosing() {
+    func about(_ details: String, _ name: String = "[TB+] T") -> String? {
+        Release(stream(details, name), title: "Home Alone").about
+    }
+    #expect(about("Home.Alone.1990.1080p") == nil)
+    #expect(about("Home.Alone.1990.HDCAM", "[TB download] T") == "Not ready yet · Cinema recording")
+    #expect(about("Home.Alone.1990.ITALIAN.1080p") == "Italian")
+}
+
+@Test func aPickSaysWhy() {
+    let five = stream("Home.Alone.1990.2160p.DDP5.1\n💾 10 GB")
+    #expect(picker(.surround).ranked([[five]]).first?.why == "Fits your TV and speakers")
+    #expect(picker(.surround).ranked([[stream("Home.Alone.1990.2160p.AAC2.0")]]).first?.why == "No 5.1 version")
+}

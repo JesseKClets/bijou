@@ -28,6 +28,16 @@ public struct TitleDetails: Sendable, Equatable {
     }
 }
 
+extension TitleDetails {
+    /// The next one that is out, also in the next season. Specials are not part of the story.
+    public func episode(after id: Episode.ID, now: Date) -> Episode? {
+        guard let season = seasons.first(where: { $0.episodes.contains { $0.id == id } })?.number else { return nil }
+        let story = seasons.filter { ($0.number == 0) == (season == 0) }.flatMap(\.episodes)
+        guard let index = story.firstIndex(where: { $0.id == id }), index + 1 < story.count else { return nil }
+        return story[index + 1].isOut(now: now) ? story[index + 1] : nil
+    }
+}
+
 public struct Season: Sendable, Equatable, Identifiable {
     public let number: Int
     public let episodes: [Episode]
@@ -43,12 +53,14 @@ public struct Episode: Sendable, Equatable, Identifiable {
     public let name: String
     public let thumbnail: URL?
     public let released: Date?
+    public let description: String?
 
     public func isOut(now: Date) -> Bool { released.map { $0 <= now } ?? true }
 }
 
 /// Something that can be played: a film or an episode.
 public struct Playable: Sendable, Hashable, Codable {
+    public typealias ID = String
     /// What add-ons are asked for.
     public let id: String
     public let title: Title
@@ -58,6 +70,10 @@ public struct Playable: Sendable, Hashable, Codable {
     public var length: Double?
     /// What the episode is called.
     public var episodeName: String?
+    /// The picture behind it. It is not saved.
+    public var picture: URL?
+
+    private enum CodingKeys: String, CodingKey { case id, title, episode, length, episodeName }
 
     public var kind: TitleKind { title.kind }
     public var name: String { [title.name, episode].compactMap { $0 }.joined(separator: ", ") }
@@ -131,7 +147,9 @@ extension TitleDetails {
 }
 
 extension Episode: Decodable {
-    private enum Key: String, CodingKey { case id, name, title, season, number, episode, thumbnail, released }
+    private enum Key: String, CodingKey {
+        case id, name, title, season, number, episode, thumbnail, released, overview, description
+    }
     private struct NoNumber: Error {}
 
     public init(from decoder: any Decoder) throws {
@@ -146,6 +164,7 @@ extension Episode: Decodable {
         self.number = episode
         name = text(.name) ?? text(.title) ?? "Episode \(episode)"
         thumbnail = text(.thumbnail).flatMap(URL.init(web:))
+        description = text(.overview) ?? text(.description)
         released = text(.released).flatMap(Self.date)
     }
 

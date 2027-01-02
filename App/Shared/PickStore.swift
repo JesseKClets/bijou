@@ -8,6 +8,7 @@ final class PickStore {
     private static let setup = "setupDone"
     private static let key = "picture"
     private static let played = "releases"
+    private static let speedKey = "speed"
 
     private(set) var isSetUp = UserDefaults.standard.bool(forKey: setup)
     var settings: PickSettings {
@@ -16,11 +17,20 @@ final class PickStore {
         }
     }
     private var memory: ReleaseMemory
+    /// In bits per second. Only this number is saved, not where it was measured.
+    private(set) var speed: Double?
 
     init() {
         let saved = UserDefaults.standard.data(forKey: Self.key)
         settings = saved.flatMap { try? JSONDecoder().decode(PickSettings.self, from: $0) } ?? PickSettings()
         memory = UserDefaults.standard.data(forKey: Self.played).flatMap { try? ReleaseMemory(json: $0) } ?? .init()
+        let bits = UserDefaults.standard.double(forKey: Self.speedKey)
+        speed = bits > 0 ? bits : nil
+    }
+
+    func learn(speed measured: Double?, hadToWait: Bool = false) {
+        speed = SpeedMeter.toSave(old: speed, measured: measured, hadToWait: hadToWait)
+        if let speed { UserDefaults.standard.set(speed, forKey: Self.speedKey) }
     }
 
     func finishSetup() {
@@ -31,7 +41,7 @@ final class PickStore {
     func picker(for playable: Playable) -> Picker {
         Picker(
             settings: settings, title: playable.title.name, episode: playable.episodeName, length: playable.length,
-            before: memory.before(playable))
+            speed: speed, before: memory.before(playable))
     }
 
     func language(for playable: Playable) -> Language? { memory.language(playable) }

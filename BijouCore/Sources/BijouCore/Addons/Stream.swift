@@ -17,6 +17,20 @@ public struct MediaStream: Sendable, Hashable, Identifiable {
     /// The add-on gives streams of the same release the same one, so the next episode can use it.
     public var family: String?
 
+    public init(
+        id: Int, name: String, details: String?, url: URL, headers: [String: String], filename: String?,
+        size: Double? = nil, family: String? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.details = details
+        self.url = url
+        self.headers = headers
+        self.filename = filename
+        self.size = size
+        self.family = family
+    }
+
     /// Everything that says which version of the video this is, to find subtitles that fit.
     public var version: String { [filename, name, details].compactMap { $0 }.joined(separator: " ") }
 }

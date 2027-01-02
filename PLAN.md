@@ -184,7 +184,7 @@ Build one part at a time. Each ends in a release, and then **stop until Jesse ha
 
 ### M4: Make it feel great
 - Subtitles (choice) and audio track choice, remembered per series. Our own "Subtitles" and "Audio" buttons in Apple's player bar, always there, with names like "English - Dolby Digital 5.1 (Default)", and our own subtitle view. Apple's sound button stays for its own options. The engine's `nativeAudioTrackMenu` was tried in v0.0.11 and is off again. Moved ahead of search, as v0.0.9.
-- Subtitle delay. The size follows the Apple TV's own subtitle settings.
+- Subtitle delay, in half seconds under Subtitles, for this video only. The size follows the Apple TV's own subtitle settings.
 - **Best pick**, v0.0.11. All rules are in BijouCore, tested with messy names. It decides which version is picked, never how it is played.
   - Setup, once, and later under Settings: highest quality, TV or receiver, speakers, language. Only under Settings: file size. Good defaults, so it can be skipped.
   - Play picks and starts. Holding Play, or "Other Versions", opens the full list.
@@ -196,7 +196,8 @@ Build one part at a time. Each ends in a release, and then **stop until Jesse ha
   - Resuming uses the same version, and the next episode the same release if possible. Only codes made from the names are saved.
   - Slow add-ons get 5 seconds if there is something to play already.
 - **Speed**, v0.0.13. Measured from the stream's own server, at most 3 seconds the first time, and after that from normal playback. Only the speed is saved. A version may need 60% of it at most, and an unknown size ranks lower. If a film keeps stopping to load: offer "Play a Smaller Version" at the same spot, and never switch by itself.
-- Next episode, smooth scrubbing with the remote, readable error messages with a retry
+- Next episode: a button during the last part, and it never starts by itself.
+- Smooth scrubbing with the remote, readable error messages with a retry
 - Loading without jumps: placeholders with the final size
 
 ### M5: Theme file
