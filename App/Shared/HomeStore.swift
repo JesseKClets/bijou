@@ -21,20 +21,25 @@ final class HomeStore {
     @ObservationIgnored private var loads: [Title: Task<TitleDetails?, Never>] = [:]
     @ObservationIgnored private var selecting: Task<Void, Never>?
     @ObservationIgnored private var wanted: Title?
+    @ObservationIgnored private var addons: [AddonAddress] = []
 
     /// Asks the add-ons once. Only an answer is kept, so a failure is tried again later.
     func details(of title: Title, from addons: [AddonAddress]) async -> TitleDetails? {
+        // Other add-ons can know other things.
+        if addons != self.addons { (self.addons, loads, wanted) = (addons, [:], nil) }
         if let load = loads[title] { return await load.value }
         let load = Task { try? await Fetch.details(title.kind, title.id, from: addons) }
         loads[title] = load
         let details = await load.value
-        if details == nil { loads[title] = nil }
+        if details == nil, loads[title] == load { loads[title] = nil }
         return details
     }
 
     /// - Parameter neighbors: Probably the next ones, loaded after this one.
     func select(_ title: Title, neighbors: [Title], from addons: [AddonAddress]) {
-        guard wanted != title else { return }
+        // Again if something was missing last time.
+        let isComplete = shown?.title != title || shown?.image != nil
+        guard wanted != title || !isComplete || addons != self.addons else { return }
         wanted = title
         selecting?.cancel()
         selecting = Task {
