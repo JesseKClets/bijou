@@ -44,6 +44,11 @@ final class Player: ObservableObject {
     private let screen: Screen
     private var skipTarget: Double?
     private var skipping: Task<Void, Never>?
+    private var leaving: Set<AnyCancellable> = []
+    private var returning: Task<Void, Never>?
+    private var spot: ReturnSpot?
+    /// Where the film was when the app stopped being active. Later it can be 0 already.
+    private var leftAt: Double?
     private static let log = PlayerLog()
 
     init(screen: Screen = .own) {
@@ -57,6 +62,12 @@ final class Player: ObservableObject {
         guard screen == .system else { return }
         // tvOS takes the video away when the user leaves the app. It comes back paused, at the same spot.
         engine.automaticallyRestoresForegroundVideo = true
+        NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)
+            .sink { [weak self] _ in self?.leftAt = self?.position }
+            .store(in: &leaving)
+        engine.$needsForegroundVideoRestore.removeDuplicates()
+            .sink { [weak self] isGone in if isGone { self?.keepSpot() } }
+            .store(in: &leaving)
         engine.$currentAVPlayer.assign(to: &$systemPlayer)
         engine.$videoRoute.map { $0 == .software || $0 == .audio }.removeDuplicates().assign(to: &$drawsOwnPicture)
         engine.$playbackPhase.compactMap(Self.status).removeDuplicates().assign(to: &$status)
@@ -112,6 +123,31 @@ final class Player: ObservableObject {
         }
     }
 
+    /// Apple's player can start at the beginning after a return, although the engine loaded the right spot.
+    private func keepSpot() {
+        let now = leftAt ?? position
+        leftAt = nil
+        returning?.cancel()
+        spot = ReturnSpot(spot?.next(leavingAt: now) ?? now)
+        guard spot != nil else { return }
+        returning = Task { [weak self] in
+            while true {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard let self, !Task.isCancelled else { return }
+                if spot?.isDone != false || status == .failed || status == .ended { return spot = nil }
+                // Not while the video is away, loading or seeking.
+                let phase = engine.playbackPhase
+                guard !engine.needsForegroundVideoRestore, phase == .playing || phase == .paused else { continue }
+                if let target = spot?.check(position: position, isPlaying: phase == .playing) {
+                    await engine.seek(to: target)
+                }
+            }
+        }
+    }
+
+    /// The film is not surely at the right spot yet, so its position must not be saved.
+    var isReturning: Bool { spot != nil }
+
     var position: Double { engine.clock.currentTime }
     var duration: Double { engine.duration }
 
@@ -148,6 +184,8 @@ final class Player: ObservableObject {
     }
 
     func stop() {
+        returning?.cancel()
+        spot = nil
         engine.stop()
     }
 

@@ -91,7 +91,7 @@ struct VideoScreen: View {
     }
 
     private func remember(ended: Bool = false) {
-        guard let playable = video.playable else { return }
+        guard let playable = video.playable, ended || !player.isReturning else { return }
         watched.record(playable, position: ended ? player.duration : player.position, duration: player.duration)
     }
 }
