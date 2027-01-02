@@ -301,10 +301,10 @@ private struct SystemPlayer: UIViewControllerRepresentable {
         // Directly, and not through a SwiftUI update, so it is there before the engine starts to play.
         player.$systemPlayer.sink { [weak controller] in controller?.player = $0 }
             .store(in: &context.coordinator.links)
-        player.$tracks.removeDuplicates()
-            .sink { [weak controller, weak player] tracks in
+        player.$tracks.removeDuplicates().combineLatest(player.$shift)
+            .sink { [weak controller, weak player] tracks, shift in
                 guard let player else { return }
-                controller?.transportBarCustomMenuItems = TrackMenus.items(tracks, player: player)
+                controller?.transportBarCustomMenuItems = TrackMenus.items(tracks, shift: shift, player: player)
             }
             .store(in: &context.coordinator.links)
         addSubtitles(to: controller)

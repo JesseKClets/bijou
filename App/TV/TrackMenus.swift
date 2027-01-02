@@ -5,11 +5,11 @@ import UIKit
 /// Our two buttons in the bar of Apple's player. Apple's own sound button, for dialogue and loud sounds, stays.
 @MainActor
 enum TrackMenus {
-    static func items(_ tracks: Tracks, player: Player) -> [UIMenuElement] {
-        [subtitles(tracks, player: player), audio(tracks, player: player)].compactMap { $0 }
+    static func items(_ tracks: Tracks, shift: SubtitleShift, player: Player) -> [UIMenuElement] {
+        [subtitles(tracks, shift: shift, player: player), audio(tracks, player: player)].compactMap { $0 }
     }
 
-    private static func subtitles(_ tracks: Tracks, player: Player) -> UIMenu? {
+    private static func subtitles(_ tracks: Tracks, shift: SubtitleShift, player: Player) -> UIMenu? {
         guard tracks.hasSubtitles else { return nil }
         func action(_ title: String, _ subtitle: Tracks.Subtitle) -> UIAction {
             UIAction(title: title, state: tracks.subtitle == subtitle ? .on : .off) { [weak player] _ in
@@ -25,31 +25,17 @@ enum TrackMenus {
             title: "Subtitles", image: UIImage(systemName: "captions.bubble"),
             children: [action("Off", .off)]
                 + MediaTrack.named(tracks.subtitles).map { action($0.name, .track($0.item.id)) } + files
-                + (tracks.subtitle == .off ? [] : [timing(player)]))
+                + (tracks.subtitle == .off ? [] : [timing(shift, player: player)]))
     }
 
-    private static func timing(_ player: Player) -> UIMenu {
-        // Made again every time it opens, so the title is always right.
-        UIMenu(
-            title: "Timing",
-            children: [
-                UIDeferredMenuElement.uncached { [weak player] done in
-                    func action(_ title: String, _ change: @escaping @MainActor (SubtitleShift) -> SubtitleShift)
-                        -> UIAction
-                    {
-                        UIAction(title: title) { _ in if let player { player.shift = change(player.shift) } }
-                    }
-                    let name = player?.shift.name
-                    done([
-                        UIMenu(
-                            title: name.map { "Now \($0)" } ?? "", options: .displayInline,
-                            children: [
-                                action("Half a Second Later") { $0.later },
-                                action("Half a Second Earlier") { $0.earlier },
-                            ] + (name == nil ? [] : [action("As in the File") { _ in .none }]))
-                    ])
-                }
-            ])
+    private static func timing(_ shift: SubtitleShift, player: Player) -> UIMenu {
+        func action(_ title: String, _ new: SubtitleShift) -> UIAction {
+            UIAction(title: title) { [weak player] _ in player?.shift = new }
+        }
+        return UIMenu(
+            title: shift.name.map { "Timing: \($0)" } ?? "Timing",
+            children: [action("Half a Second Later", shift.later), action("Half a Second Earlier", shift.earlier)]
+                + (shift == .none ? [] : [action("As in the File", .none)]))
     }
 
     /// Not a waveform, because Apple's own button has that one.
