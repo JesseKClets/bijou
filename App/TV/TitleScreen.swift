@@ -42,7 +42,7 @@ struct TitleScreen: View {
             VStack(alignment: .leading, spacing: 24) {
                 Heading(name: details.name, facts: details.facts, description: details.description)
                 if details.kind == .film {
-                    PlayButton(playable: Playable(film: details.title(from: title)))
+                    PlayButtons(playable: Playable(film: details.title(from: title), length: details.length))
                         .frame(height: TitleLayout.film, alignment: .top)
                 } else {
                     EpisodePicker(series: details, title: details.title(from: title))
@@ -106,16 +106,21 @@ private struct Heading: View {
     }
 }
 
-private struct PlayButton: View {
+private struct PlayButtons: View {
     let playable: Playable
     @Environment(WatchStore.self) private var watched
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        NavigationLink(value: playable) {
-            Label(watched.history.position(of: playable) == nil ? "Play" : "Resume", systemImage: "play.fill")
+        HStack(spacing: 32) {
+            NavigationLink(value: playable) {
+                Label(watched.history.position(of: playable) == nil ? "Play" : "Resume", systemImage: "play.fill")
+            }
+            .contextMenu { OtherVersionsButton(playable: playable) }
+            .focused($isFocused)
+            OtherVersionsButton(playable: playable).controlSize(.small)
         }
-        .focused($isFocused)
+        .focusSection()
         .onAppear { isFocused = true }
     }
 }
@@ -140,7 +145,7 @@ private struct EpisodePicker: View {
                 } else {
                     Text(season.name).font(.headline)
                 }
-                EpisodeRow(title: title, season: season).id(season.number)
+                EpisodeRow(title: title, length: series.length, season: season).id(season.number)
             }
         } else {
             Text("There are no episodes yet.").foregroundStyle(.secondary).focusable()
@@ -150,6 +155,7 @@ private struct EpisodePicker: View {
 
 private struct EpisodeRow: View {
     let title: Title
+    let length: Double?
     let season: Season
     @FocusState private var focused: Episode.ID?
 
@@ -157,7 +163,8 @@ private struct EpisodeRow: View {
         ScrollView(.horizontal) {
             LazyHStack(alignment: .top, spacing: 40) {
                 ForEach(season.episodes) { episode in
-                    EpisodeCard(title: title, episode: episode).focused($focused, equals: episode.id)
+                    EpisodeCard(playable: Playable(episode, of: title, length: length), episode: episode)
+                        .focused($focused, equals: episode.id)
                 }
             }
         }
@@ -172,7 +179,7 @@ private struct EpisodeRow: View {
 private struct EpisodeCard: View {
     private static let width: CGFloat = 400
 
-    let title: Title
+    let playable: Playable
     let episode: Episode
     @Environment(WatchStore.self) private var watched
 
@@ -186,7 +193,7 @@ private struct EpisodeCard: View {
     }
 
     var body: some View {
-        NavigationLink(value: Playable(episode, of: title)) {
+        NavigationLink(value: playable) {
             WebImage(url: episode.thumbnail) {
                 Rectangle().fill(.quaternary)
                 Image(systemName: "tv").font(.largeTitle).foregroundStyle(.secondary)
@@ -204,6 +211,7 @@ private struct EpisodeCard: View {
             }
         }
         .buttonStyle(.borderless)
+        .contextMenu { OtherVersionsButton(playable: playable) }
         .accessibilityLabel("Episode \(episode.number), \(episode.name)")
     }
 }

@@ -14,15 +14,16 @@ struct SearchScreen: View {
     /// `-search home` at launch fills this in, for screenshots.
     @State private var text = UserDefaults.standard.string(forKey: "search") ?? ""
     @State private var attempt = 0
+    @State private var router = Router()
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $router.path) {
             content
                 .searchable(text: $text, prompt: "Films and series")
                 .autocorrectionDisabled()
-                .navigationDestination(for: Title.self) { TitleScreen(title: $0, library: library) }
-                .navigationDestination(for: Playable.self) { StreamScreen(playable: $0, library: library) }
+                .titleDestinations(library)
         }
+        .environment(router)
         .task(id: Search(text: text, addons: library.addresses, attempt: attempt)) {
             await store.search(text, in: library.addresses)
         }

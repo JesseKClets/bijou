@@ -13,7 +13,7 @@ struct CatalogScreen: View {
     @Environment(WatchStore.self) private var watched
     @State private var store: CatalogStore
     @State private var attempt = 0
-    @State private var path: NavigationPath
+    @State private var router: Router
 
     init(place: CatalogRow.Place, library: AddonLibrary) {
         self.place = place
@@ -30,19 +30,21 @@ struct CatalogScreen: View {
         }
         // `-play tt0099785` opens the streams of that film.
         if place == .home, let id = UserDefaults.standard.string(forKey: "play") {
-            path.append(Playable(film: Title(id: id, kind: .film, name: "Home Alone")))
+            path.append(Versions(playable: Playable(film: Title(id: id, kind: .film, name: "Home Alone"))))
         }
-        _path = State(initialValue: path)
+        // `-pick tt0099785` lets Bijou pick one. `-length` is how long the film should be, in seconds.
+        if place == .home, let id = UserDefaults.standard.string(forKey: "pick") {
+            let length = UserDefaults.standard.double(forKey: "length")
+            path.append(Playable(film: Title(id: id, kind: .film, name: "Home Alone"), length: length))
+        }
+        _router = State(initialValue: Router(path))
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
-            content
-                .navigationDestination(for: Title.self) { TitleScreen(title: $0, library: library) }
-                .navigationDestination(for: Playable.self) { StreamScreen(playable: $0, library: library) }
-        }
-        .task(id: Load(addons: library.addresses, attempt: attempt)) { await store.load(from: library.addresses) }
-        .saysReady("home", store.phase == .ready)
+        NavigationStack(path: $router.path) { content.titleDestinations(library) }
+            .environment(router)
+            .task(id: Load(addons: library.addresses, attempt: attempt)) { await store.load(from: library.addresses) }
+            .saysReady("home", store.phase == .ready)
     }
 
     @ViewBuilder private var content: some View {

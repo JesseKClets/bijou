@@ -8,6 +8,7 @@ struct RootScreen: View {
     @ObservedObject var player: Player
     let library: AddonLibrary
     /// `-tab settings` at launch opens another tab, for screenshots.
+    @Environment(PickStore.self) private var picks
     @State private var tab = Tab(rawValue: UserDefaults.standard.string(forKey: "tab") ?? "") ?? .home
 
     var body: some View {
@@ -19,6 +20,16 @@ struct RootScreen: View {
                 .tabItem { Image(systemName: "magnifyingglass").accessibilityLabel("Search") }
                 .tag(Tab.search)
             SettingsScreen(player: player, library: library).tabItem { Text("Settings") }.tag(Tab.settings)
+        }
+        // Going back is fine too. Then the defaults stay.
+        .fullScreenCover(
+            isPresented: .init {
+                !picks.isSetUp
+            } set: {
+                if !$0 { picks.finishSetup() }
+            }
+        ) {
+            NavigationStack { PickForm(player: player, isSetup: true) }.presentationBackground(.black)
         }
     }
 }

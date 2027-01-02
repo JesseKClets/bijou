@@ -6,10 +6,12 @@ struct BijouApp: App {
     @State private var library = AddonLibrary()
     @State private var watched = WatchStore()
     @State private var tracks = TrackStore()
+    @State private var picks = PickStore()
 
     var body: some Scene {
         WindowGroup {
             RootScreen(player: player, library: library).environment(watched).environment(tracks)
+                .environment(picks)
         }
     }
 }

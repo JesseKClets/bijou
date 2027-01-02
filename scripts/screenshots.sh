@@ -19,7 +19,7 @@ start() {
   for _ in {1..40}; do running || break; sleep 0.25; done
   sleep 1  # the home screen notices a little later
   : > "$log"
-  xcrun simctl launch --console-pty "$SIM" "$app" "$@" > "$log" 2>&1 &
+  xcrun simctl launch --console-pty "$SIM" "$app" -setupDone YES "$@" > "$log" 2>&1 &
 }
 # said <log> <text> <seconds>: waits until the app prints it. A debug build says READY and the screen's name when that is visible and loaded.
 said() {
@@ -81,6 +81,11 @@ page streams streams -play tt0099785 "${addon[@]}"; still "$shots/streams.png"
 page player player -play tt0099785 "${addon[@]}" -autoplay YES; sleep 0.5; shoot "$shots/player.png"
 page subtitles subtitles -play tt0099785 "${addon[@]}" -autoplay YES -captions en; shoot "$shots/subtitles.png"
 page tracks tracks -play tt0099785 "${addon[@]}" -autoplay YES -tracklist YES; still "$shots/tracks.png"
+page setup setup -setupDone NO; still "$shots/setup.png"
+page choices choices -tab settings -choices YES; still "$shots/choices.png"
+page pick player -pick tt0099785 -length 30 "${addon[@]}"; sleep 0.5; shoot "$shots/pick.png"
+# Every clip is far too short for this film, so after three tries the list comes.
+page tries streams -pick tt0099785 -length 6000 "${addon[@]}"; still "$shots/tries.png"
 
 cp ~/Library/Logs/DiagnosticReports/BijouTV*.ips "$shots/" 2>/dev/null && { echo "The app crashed" >&2; failed=1; }
 exit "$failed"

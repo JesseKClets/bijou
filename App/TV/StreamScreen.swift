@@ -1,7 +1,7 @@
 import BijouCore
 import SwiftUI
 
-/// The streams of one film or episode, per add-on.
+/// Picks the best stream of one film or episode and plays it, or shows all of them per add-on.
 struct StreamScreen: View {
     private struct Load: Hashable {
         let addons: [AddonAddress]
@@ -16,8 +16,24 @@ struct StreamScreen: View {
 
     let playable: Playable
     let library: AddonLibrary
+    /// Whether Bijou picks one. If nothing plays, the list still comes.
+    let picks: Bool
+    /// How long slow add-ons get, if there is something to play already.
+    private static let patience = Duration.seconds(5)
+
     @State private var store = StreamStore()
-    @State private var playing: Video?
+    @State private var isPlaying = false
+    /// Nothing between two tries.
+    @State private var playing: (video: Video, stream: MediaStream)?
+    @State private var tries = Tries()
+    @State private var trying: Task<Void, Never>?
+    /// The last complete answers, because the list can be loading again while a video is on top.
+    @State private var found: [[MediaStream]] = []
+    @State private var showsList = false
+    /// Why the list is there although the user did not ask for it.
+    @State private var reason: String?
+    @Environment(PickStore.self) private var memory
+    @Environment(\.dismiss) private var dismiss
     @State private var attempt = 0
     @State private var hasSelected = false
     @FocusState private var focused: Row?
@@ -33,24 +49,42 @@ struct StreamScreen: View {
     }
 
     var body: some View {
-        content
-            .toolbar(.hidden, for: .tabBar)
-            .task(id: Load(addons: addons.map(\.address), attempt: attempt)) {
-                await store.load(playable, from: addons)
-                guard !Task.isCancelled else { return }
-                #if DEBUG
-                    // `-autoplay YES` at launch starts the first stream, for a look at the player.
-                    if UserDefaults.standard.bool(forKey: "autoplay"), playing == nil,
-                        case .list(let list) = store.sections?.first?.answer, let first = list.streams.first
-                    {
-                        play(first)
-                    }
-                #endif
+        Group {
+            if picks, !showsList {
+                ProgressView("Finding the best version").focusable()
+            } else {
+                content
             }
-            .saysReady("streams", hasSelected)
-            .fullScreenCover(item: $playing) { video in
-                VideoScreen(video: video).presentationBackground(.black)
+        }
+        .toolbar(.hidden, for: .tabBar)
+        .task(id: Load(addons: addons.map(\.address), attempt: attempt)) {
+            await store.load(playable, from: addons)
+            guard !Task.isCancelled else { return }
+            #if DEBUG
+                // `-autoplay YES` at launch starts the first stream, for a look at the player.
+                if !picks, UserDefaults.standard.bool(forKey: "autoplay"), playing == nil,
+                    case .list(let list) = store.sections?.first?.answer, let first = list.streams.first
+                {
+                    play(first)
+                }
+            #endif
+        }
+        .saysReady("streams", hasSelected)
+        .task {
+            // Coming back from the player is not a reason to start again.
+            if picks, !showsList, playing == nil, trying == nil { tryNext() }
+        }
+        .fullScreenCover(isPresented: $isPlaying, onDismiss: closed) {
+            Group {
+                if let (video, stream) = playing {
+                    VideoScreen(video: video) { ended(video, stream, plays: $0) }.id(video.id)
+                } else {
+                    ProgressView().focusable()
+                }
             }
+            .presentationBackground(.black)
+        }
+        .onDisappear { if !isPlaying { trying?.cancel() } }
     }
 
     @ViewBuilder private var content: some View {
@@ -65,7 +99,10 @@ struct StreamScreen: View {
                 }
             } else {
                 List {
-                    Text(playable.name).font(.title2).bold().accessibilityAddTraits(.isHeader)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(playable.name).font(.title2).bold().accessibilityAddTraits(.isHeader)
+                        if let reason { Text(reason).foregroundStyle(.secondary) }
+                    }
                     ForEach(sections) { section in
                         Section(section.name) { rows(section) }
                     }
@@ -133,9 +170,58 @@ struct StreamScreen: View {
         attempt += 1
     }
 
-    private func play(_ stream: MediaStream) {
-        playing = Video(
+    private func play(_ stream: MediaStream, note: String? = nil, isPick: Bool = false) {
+        let video = Video(
             name: playable.name, url: stream.url, headers: stream.headers, playable: playable, version: stream.version,
-            addons: addons.map(\.address))
+            addons: addons.map(\.address), note: note, isPick: isPick)
+        playing = (video, stream)
+        isPlaying = true
+    }
+
+    // MARK: Picking
+
+    /// Plays the best one that was not tried yet. Waits a moment for slow add-ons.
+    private func tryNext() {
+        trying?.cancel()
+        trying = Task {
+            let start = ContinuousClock.now
+            while !Task.isCancelled {
+                if store.sections != nil { found = store.lists }
+                let isDone = store.isDone || (store.sections == nil && !found.isEmpty)
+                if isDone || ContinuousClock.now - start > Self.patience {
+                    if let pick = tries.next(memory.picker(for: playable).ranked(found)) {
+                        return play(pick.stream, note: pick.note, isPick: true)
+                    }
+                    if isDone || tries.isOver { return showList() }
+                }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+    }
+
+    private func showList() {
+        if found.contains(where: { !$0.isEmpty }) {
+            reason = tries.hasTried ? "These did not play. Choose another one." : "Nothing fits. Choose one yourself."
+        }
+        showsList = true
+        isPlaying = false
+    }
+
+    private func ended(_ video: Video, _ stream: MediaStream, plays: Bool) {
+        // A late answer of one that is gone already.
+        guard playing?.video.id == video.id else { return }
+        if plays {
+            memory.remember(stream, for: playable)
+        } else if video.isPick {
+            playing = nil
+            tryNext()
+        }
+    }
+
+    private func closed() {
+        trying?.cancel()
+        playing = nil
+        // Back from a picked film goes to where Play was.
+        if picks, !showsList { dismiss() }
     }
 }

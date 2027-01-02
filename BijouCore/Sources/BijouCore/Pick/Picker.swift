@@ -1,0 +1,139 @@
+import Foundation
+
+/// One version to play, and a few words if it is not what the user asked for.
+public struct Pick: Sendable, Equatable {
+    public let stream: MediaStream
+    public let note: String?
+}
+
+/// Puts the versions of one film or episode in the order to try them.
+public struct Picker: Sendable {
+    /// A version may need this part of the speed. The rest is for bad moments.
+    static let share = 0.6
+
+    public var settings: PickSettings
+    /// The film's own name.
+    public var title: String
+    /// Of the film, in seconds.
+    public var length: Double?
+    /// In bits per second.
+    public var speed: Double?
+    /// What was played before.
+    public var before: ReleaseMemory.Before
+
+    public init(
+        settings: PickSettings, title: String, length: Double? = nil, speed: Double? = nil,
+        before: ReleaseMemory.Before = .init()
+    ) {
+        self.settings = settings
+        self.title = title
+        self.length = length
+        self.speed = speed
+        self.before = before
+    }
+
+    /// The best first. What should never start by itself is left out.
+    /// - Parameter lists: One per add-on, in the user's order.
+    public func ranked(_ lists: [[MediaStream]]) -> [Pick] {
+        lists.joined().enumerated()
+            .compactMap { order, stream in judge(stream, order: order) }
+            .sorted { $0.key.lexicographicallyPrecedes($1.key) }
+            .map(\.pick)
+    }
+
+    private func judge(_ stream: MediaStream, order: Int) -> (key: [Double], pick: Pick)? {
+        let release = Release(stream, title: title)
+        guard release.isReady != false, !release.isSample else { return nil }
+
+        let need = length.flatMap { length in release.size.map { $0 * 8 / max(length, 1) } }
+        let isTooHeavy = need.flatMap { need in speed.map { need > $0 * Self.share } } ?? false
+        let most: Release.Resolution = settings.quality == .p2160 ? .p2160 : .p1080
+        let isTooSharp = release.resolution > most
+
+        // What the user watched before was fine, also if Bijou would not have picked it.
+        let familiar = before.rank(of: stream, release)
+        let isSame = familiar == 0 || (familiar < ReleaseMemory.Before.unknown && !isTooHeavy && !isTooSharp)
+        let language = languageRank(release)
+        guard isSame || (!release.isCinemaRecording && !release.is3D && language != nil) else { return nil }
+
+        let key: [Double] = [
+            isSame ? Double(familiar) : Double(ReleaseMemory.Before.unknown),
+            isTooHeavy ? 1 : 0,
+            isTooHeavy ? need ?? 0 : 0,  // the lightest is the closest
+            isTooSharp ? 1 : 0,
+            Double(language ?? 0),
+            need == nil && length != nil && speed != nil ? 1 : 0,
+            -soundRank(release.sound),
+            isOverSize(release, need) ? 1 : 0,
+            -Double(release.resolution.rawValue),
+            settings.fileSize == .best ? -(release.size ?? 0) : 0,
+            Double(order),
+        ]
+        let note: String? =
+            if isSame { nil } else if isTooHeavy {
+                "May stop to load"
+            } else if isTooSharp {
+                "No 1080p version"
+            } else if settings.speakers == .surround || settings.speakers == .atmos, release.sound < .surround {
+                release.sound == .stereo ? "No 5.1 version" : "Maybe not 5.1"
+            } else { nil }
+        return (key, Pick(stream: stream, note: note))
+    }
+
+    private func soundRank(_ sound: Release.Sound) -> Double {
+        switch settings.speakers {
+        case .tv, .two: 0
+        case .surround: Double(min(sound, .surround).rawValue)
+        case .atmos: Double(sound.rawValue)
+        }
+    }
+
+    /// 0 is right, higher is less sure, and nothing means dubbed in another language.
+    private func languageRank(_ release: Release) -> Int? {
+        let wanted = settings.language
+        let all = release.flags.union(release.languages)
+        if all.contains(wanted) {
+            // The first language in the name is what plays first.
+            return release.languages.first.map { $0 == wanted } ?? true ? 0 : 1
+        }
+        // Nearly everything is made in English, so a version that says nothing else is not dubbed.
+        let other = wanted == .english ? 0 : 1
+        if all.isEmpty { return release.isDubbed ? 2 : other }
+        if all.contains(.english), wanted != .english {
+            return release.languages.first.map { $0 == .english } ?? true ? 1 : 2
+        }
+        return release.hasManyLanguages ? 2 : nil
+    }
+
+    /// For people who chose smaller files.
+    private func isOverSize(_ release: Release, _ need: Double?) -> Bool {
+        guard settings.fileSize == .smaller, let need else { return false }
+        return need > (release.resolution >= .p2160 ? 25_000_000 : 10_000_000)
+    }
+}
+
+/// Goes through the versions until one plays.
+public struct Tries: Sendable {
+    public static let limit = 3
+    private var tried: Set<URL> = []
+
+    public init() {}
+
+    public var hasTried: Bool { !tried.isEmpty }
+    public var isOver: Bool { tried.count >= Self.limit }
+
+    /// Nothing after three tries, or if there is nothing left.
+    public mutating func next(_ picks: [Pick]) -> Pick? {
+        guard !isOver, let pick = picks.first(where: { !tried.contains($0.stream.url) }) else {
+            return nil
+        }
+        tried.insert(pick.stream.url)
+        return pick
+    }
+
+    /// Add-ons play a short clip with a message when the real video is not there.
+    public static func isWaitingClip(_ duration: Double, length: Double?) -> Bool {
+        guard duration.isFinite, duration > 0 else { return false }
+        return duration < (length.map { min($0 / 4, 600) } ?? 120)
+    }
+}

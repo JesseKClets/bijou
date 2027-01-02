@@ -12,6 +12,10 @@ public struct MediaStream: Sendable, Hashable, Identifiable {
     public let headers: [String: String]
     /// The file's name, if the add-on says so.
     public let filename: String?
+    /// In bytes, if the add-on says so.
+    public var size: Double?
+    /// The add-on gives streams of the same release the same one, so the next episode can use it.
+    public var family: String?
 
     /// Everything that says which version of the video this is, to find subtitles that fit.
     public var version: String { [filename, name, details].compactMap { $0 }.joined(separator: " ") }
@@ -30,7 +34,7 @@ public struct StreamList: Sendable, Equatable {
             guard let url = entry.url else { return nil }
             return MediaStream(
                 id: index, name: entry.name, details: entry.details, url: url, headers: entry.headers,
-                filename: entry.filename)
+                filename: entry.filename, size: entry.size, family: entry.family)
         }
         torrents = entries.count { $0.url == nil && $0.isTorrent }
     }
@@ -43,19 +47,25 @@ private struct Entry: Decodable {
     let isTorrent: Bool
     let headers: [String: String]
     let filename: String?
+    let size: Double?
+    let family: String?
 
     private enum Key: String, CodingKey { case name, title, description, url, infoHash, behaviorHints }
     private struct Hints: Decodable {
         struct Proxy: Decodable { let request: [String: String]? }
         let proxyHeaders: Proxy?
         let filename: String?
+        let size: Double?
+        let family: String?
 
-        private enum Key: String, CodingKey { case proxyHeaders, filename }
+        private enum Key: String, CodingKey { case proxyHeaders, filename, videoSize, bingeGroup }
 
         init(from decoder: any Decoder) throws {
             let fields = try decoder.container(keyedBy: Key.self)
             proxyHeaders = fields.lenient(Proxy.self, .proxyHeaders)
             filename = fields.lenient(String.self, .filename)
+            size = fields.lenient(Double.self, .videoSize).flatMap { $0 > 0 ? $0 : nil }
+            family = fields.lenient(String.self, .bingeGroup)
         }
     }
 
@@ -75,5 +85,7 @@ private struct Entry: Decodable {
         let hints = fields.lenient(Hints.self, .behaviorHints)
         headers = hints?.proxyHeaders?.request ?? [:]
         filename = hints?.filename
+        size = hints?.size
+        family = hints?.family
     }
 }

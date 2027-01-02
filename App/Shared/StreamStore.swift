@@ -18,6 +18,16 @@ final class StreamStore {
 
     /// Nothing until it is known which add-ons have streams.
     private(set) var sections: [Section]?
+    /// Every add-on answered or gave up.
+    var isDone: Bool {
+        sections?.allSatisfy { if case .waiting = $0.answer { false } else { true } } ?? false
+    }
+
+    /// Everything found so far, per add-on.
+    var lists: [[MediaStream]] {
+        (sections ?? []).map { if case .list(let list) = $0.answer { list.streams } else { [] } }
+    }
+
     /// The newest load. An older one that is still busy changes nothing anymore.
     private var current: UUID?
 
