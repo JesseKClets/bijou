@@ -154,6 +154,7 @@ public struct Tries: Sendable {
     public init() {}
 
     public var hasTried: Bool { !tried.isEmpty }
+    public func hasTried(_ stream: MediaStream) -> Bool { tried.contains(stream.url) }
     public var isOver: Bool { tried.count >= Self.limit }
 
     /// Nothing after three tries, or if there is nothing left.

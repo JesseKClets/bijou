@@ -229,6 +229,12 @@ private struct SmallerOffer: ViewModifier {
                 Button("Play a Smaller Version", action: play)
                 Button("Keep Watching", role: .cancel) {}
             }
+            .task(id: offer == nil) {
+                // Apple's button has no way to say no, so it goes away by itself.
+                guard offer != nil, !player.drawsOwnPicture else { return }
+                try? await Task.sleep(for: .seconds(20))
+                if !Task.isCancelled { offer = nil }
+            }
             .saysReady("offer", offer != nil)
             #if DEBUG
                 // `-waits YES` at launch acts as if the video keeps stopping, for the simulator check.

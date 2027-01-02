@@ -36,6 +36,8 @@ public struct WaitCounter: Sendable {
     static let grace: Double = 10
 
     private var waits: [Double] = []
+    /// At least once, apart from after the start or a jump.
+    public private(set) var hadToWait = false
     private var jumped: Double?
 
     public init() {}
@@ -45,6 +47,7 @@ public struct WaitCounter: Sendable {
     /// - Returns: Whether it is time to offer a smaller version.
     public mutating func wait(at time: Double) -> Bool {
         if let jumped, time - jumped < Self.grace { return false }
+        hadToWait = true
         waits = waits.filter { time - $0 < Self.window } + [time]
         guard waits.count >= Self.limit else { return false }
         waits = []

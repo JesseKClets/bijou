@@ -44,11 +44,11 @@ final class SpeedProbe: NSObject, URLSessionDataDelegate, Sendable {
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         let now = ProcessInfo.processInfo.systemUptime
-        let bytes = count.withLock {
+        let isEnough = count.withLock {
             $0.bytes += Int64(data.count)
             $0.meter.add(bytes: $0.bytes, at: now)
-            return $0.bytes
+            return $0.bytes > Self.enough && $0.meter.speed != nil
         }
-        if bytes > Self.enough { dataTask.cancel() }
+        if isEnough { dataTask.cancel() }
     }
 }
