@@ -40,6 +40,25 @@ enum Fetch {
         return try StreamList(json: await data(url, timeout: 30))
     }
 
+    /// Everything that all these add-ons have. One that does not answer is left out.
+    static func subtitles(_ playable: Playable, from addresses: [AddonAddress]) async -> [SubtitleFile] {
+        await withTaskGroup(of: (Int, [SubtitleFile]).self) { group in
+            for (place, address) in addresses.enumerated() {
+                group.addTask {
+                    guard let manifest = try? await manifest(address),
+                        manifest.offers("subtitles", type: playable.kind.rawValue, id: playable.id),
+                        let url = address.request("subtitles", type: playable.kind.rawValue, id: playable.id),
+                        let files = try? SubtitleFile.list(json: await data(url, timeout: 20))
+                    else { return (place, []) }
+                    return (place, files)
+                }
+            }
+            var found: [Int: [SubtitleFile]] = [:]
+            for await (place, files) in group { found[place] = files }
+            return found.sorted { $0.key < $1.key }.flatMap(\.value)
+        }
+    }
+
     static func titles(_ url: URL) async throws -> [Title] {
         try Title.list(json: await data(url))
     }

@@ -11,6 +11,10 @@ struct Video: Identifiable {
     var headers: [String: String] = [:]
     /// To remember where the user stopped. Nothing for the sound test.
     var playable: Playable?
+    /// What the stream is called, to find subtitles that fit.
+    var version = ""
+    /// Where to look for subtitles.
+    var addons: [AddonAddress] = []
 }
 
 /// Plays one video on the whole screen: in Apple's player, or in our own view if Apple's cannot show the picture.
@@ -22,6 +26,7 @@ struct VideoScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(WatchStore.self) private var watched
+    @Environment(TrackStore.self) private var memory
 
     var body: some View {
         ZStack {
@@ -55,7 +60,19 @@ struct VideoScreen: View {
         .ignoresSafeArea()
         .task {
             let start = video.playable.flatMap(watched.history.position)
-            await player.play(video.url, headers: video.headers, name: video.name, from: start)
+            await player.play(
+                video.url, headers: video.headers, name: video.name, from: start,
+                choice: video.playable.map { memory.choice(for: $0.title.id) } ?? .init())
+        }
+        .task {
+            guard let playable = video.playable else { return }
+            let files = await Fetch.subtitles(playable, from: video.addons)
+            guard !Task.isCancelled, !files.isEmpty else { return }
+            let languages = Locale.preferredLanguages.compactMap { Language($0) }
+            player.add(SubtitleGroup.groups(files, for: video.version, preferring: languages))
+        }
+        .onChange(of: player.choice) { _, choice in
+            if let playable = video.playable { memory.remember(choice, for: playable.title.id) }
         }
         .task {
             // Now and then, in case the Apple TV loses power.
@@ -100,7 +117,7 @@ struct VideoScreen: View {
 private struct SystemPlayer: UIViewControllerRepresentable {
     let player: Player
 
-    @MainActor final class Coordinator { var link: AnyCancellable? }
+    @MainActor final class Coordinator { var links: Set<AnyCancellable> = [] }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
@@ -109,14 +126,35 @@ private struct SystemPlayer: UIViewControllerRepresentable {
         controller.appliesPreferredDisplayCriteriaAutomatically = false
         controller.allowsPictureInPicturePlayback = false
         // Directly, and not through a SwiftUI update, so it is there before the engine starts to play.
-        context.coordinator.link = player.$systemPlayer.sink { [weak controller] in controller?.player = $0 }
+        player.$systemPlayer.sink { [weak controller] in controller?.player = $0 }
+            .store(in: &context.coordinator.links)
+        player.$tracks.removeDuplicates()
+            .sink { [weak controller, weak player] tracks in
+                guard let player else { return }
+                controller?.transportBarCustomMenuItems = TrackMenus.items(tracks, player: player)
+            }
+            .store(in: &context.coordinator.links)
+        addSubtitles(to: controller)
         return controller
+    }
+
+    /// Between the picture and the buttons.
+    private func addSubtitles(to controller: AVPlayerViewController) {
+        guard let space = controller.contentOverlayView else { return }
+        let subtitles = UIHostingController(rootView: SubtitleView(player: player))
+        subtitles.view.backgroundColor = .clear
+        subtitles.view.isUserInteractionEnabled = false
+        subtitles.view.frame = space.bounds
+        subtitles.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        controller.addChild(subtitles)
+        space.addSubview(subtitles.view)
+        subtitles.didMove(toParent: controller)
     }
 
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {}
 
     static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: Coordinator) {
-        coordinator.link = nil
+        coordinator.links = []
         controller.player = nil
     }
 }
@@ -127,10 +165,12 @@ private struct OwnPicture: View {
     let name: String
     @State private var touched = Date.now
     @State private var showsControls = true
+    @State private var showsTracks = false
     @FocusState private var isFocused: Bool
 
     var body: some View {
         PlayerSurface(player: player)
+            .overlay { SubtitleView(player: player) }
             .overlay(alignment: .bottom) {
                 if showsControls || player.status == .paused { controls }
             }
@@ -150,9 +190,19 @@ private struct OwnPicture: View {
                 switch direction {
                 case .left: skip(-10)
                 case .right: skip(10)
-                default: touched = .now
+                default:
+                    touched = .now
+                    showsTracks = player.tracks.hasSubtitles || player.tracks.sounds.count > 1
                 }
             }
+            .sheet(isPresented: $showsTracks) { TrackList(player: player) }
+            .accessibilityAction(named: "Subtitles and Audio") { showsTracks = true }
+            #if DEBUG
+                // `-tracklist YES` at launch opens the list, for screenshots.
+                .onChange(of: player.tracks.groups.isEmpty, initial: true) { _, isEmpty in
+                    if !isEmpty, UserDefaults.standard.bool(forKey: "tracklist") { showsTracks = true }
+                }
+            #endif
             .task(id: touched) {
                 showsControls = true
                 try? await Task.sleep(for: .seconds(4))

@@ -134,6 +134,8 @@ struct StreamScreen: View {
     }
 
     private func play(_ stream: MediaStream) {
-        playing = Video(name: playable.name, url: stream.url, headers: stream.headers, playable: playable)
+        playing = Video(
+            name: playable.name, url: stream.url, headers: stream.headers, playable: playable, version: stream.version,
+            addons: addons.map(\.address))
     }
 }

@@ -78,6 +78,8 @@ page film title -film tt0099785; still "$shots/film.png"
 page series title -series tt0944947; still "$shots/series.png"
 page streams streams -play tt0099785 "${addon[@]}"; still "$shots/streams.png"
 page player player -play tt0099785 "${addon[@]}" -autoplay YES; sleep 0.5; shoot "$shots/player.png"
+page subtitles subtitles -play tt0099785 "${addon[@]}" -autoplay YES -captions en; shoot "$shots/subtitles.png"
+page tracks tracks -play tt0099785 "${addon[@]}" -autoplay YES -tracklist YES; still "$shots/tracks.png"
 
 cp ~/Library/Logs/DiagnosticReports/BijouTV*.ips "$shots/" 2>/dev/null && { echo "The app crashed" >&2; failed=1; }
 exit "$failed"

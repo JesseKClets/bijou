@@ -1,0 +1,38 @@
+import Foundation
+
+/// A language, however a file or an add-on writes it: `en`, `eng`, `en-US` and `ENG` are the same.
+public struct Language: Sendable, Hashable {
+    public let code: String
+
+    public init?(_ text: String?) {
+        let first = text?.trimmingCharacters(in: .whitespaces).lowercased().split { $0 == "-" || $0 == "_" }.first
+        guard let first, (2...3).contains(first.count), first.allSatisfy({ $0.isASCII && $0.isLetter }),
+            !["und", "zxx", "mis", "mul"].contains(first)
+        else { return nil }
+        let short = String(first)
+        code = Self.old[short] ?? Locale.LanguageCode(short).identifier(.alpha2) ?? short
+    }
+
+    public var name: String { Locale(identifier: "en").localizedString(forLanguageCode: code) ?? code.uppercased() }
+
+    /// Older codes that video files still use, and the ones subtitle sites made up.
+    private static let old = [
+        "alb": "sq", "arm": "hy", "baq": "eu", "bur": "my", "chi": "zh", "cze": "cs", "dut": "nl", "fre": "fr",
+        "geo": "ka", "ger": "de", "gre": "el", "ice": "is", "mac": "mk", "may": "ms", "per": "fa", "rum": "ro",
+        "slo": "sk", "wel": "cy", "pob": "pt", "zht": "zh", "zhe": "zh", "scc": "sr", "scr": "hr",
+    ]
+}
+
+extension Language: Codable {
+    private struct Unknown: Error {}
+
+    public init(from decoder: any Decoder) throws {
+        guard let language = Self(try decoder.singleValueContainer().decode(String.self)) else { throw Unknown() }
+        self = language
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(code)
+    }
+}

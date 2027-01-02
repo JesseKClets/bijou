@@ -39,12 +39,19 @@ final class Player: ObservableObject {
     @Published private(set) var drawsOwnPicture = false
     /// What the sound in the file is, such as "Dolby 5.1".
     @Published private(set) var sound: String?
+    @Published private(set) var tracks = Tracks()
+    /// What the user picked, to start with and to remember.
+    @Published private(set) var choice = TrackChoice()
 
-    fileprivate let engine = AetherEngine()
+    let engine = AetherEngine()
     private let screen: Screen
     private var skipTarget: Double?
     private var skipping: Task<Void, Never>?
     private var leaving: Set<AnyCancellable> = []
+    private var watching: Set<AnyCancellable> = []
+    private var isLoaded = false
+    /// The user picked subtitles, or the remembered ones are on.
+    private var hasSubtitles = false
     private var returning: Task<Void, Never>?
     private var spot: ReturnSpot?
     /// Where the film was when the app stopped being active. Later it can be 0 already.
@@ -79,6 +86,19 @@ final class Player: ObservableObject {
                 return label?.isEmpty == false ? label : nil
             }
             .removeDuplicates().assign(to: &$sound)
+        // There is no button to shift subtitles yet, and without this the engine reads the video twice.
+        engine.maximumSubtitleAdvanceSeconds = 0
+        engine.$audioTracks.combineLatest(engine.$activeAudioTrackIndex, engine.$subtitleTracks)
+            .sink { [weak self] sounds, sound, subtitles in
+                // Empty for a moment while the engine changes the sound track.
+                guard let self, !sounds.isEmpty || !subtitles.isEmpty else { return }
+                var tracks = tracks
+                tracks.sounds = sounds.map(MediaTrack.init(sound:))
+                tracks.sound = sound
+                tracks.subtitles = subtitles.filter { !$0.isExternal }.map(MediaTrack.init(subtitle:))
+                if tracks != self.tracks { self.tracks = tracks }
+            }
+            .store(in: &watching)
     }
 
     func play(_ url: URL, audio: AudioMode) async {
@@ -100,8 +120,13 @@ final class Player: ObservableObject {
     }
 
     /// Plays a stream in Apple's player. `url` and `headers` can hold a key.
-    func play(_ url: URL, headers: [String: String], name: String, from start: Double? = nil) async {
+    func play(
+        _ url: URL, headers: [String: String], name: String, from start: Double? = nil, choice: TrackChoice = .init()
+    )
+        async
+    {
         guard !Task.isCancelled else { return }
+        self.choice = choice
         Self.log.start(recording: false)
         for secret in [url.absoluteString, url.path(percentEncoded: true)] + headers.values {
             EngineLog.registerSecret(secret)
@@ -114,13 +139,80 @@ final class Player: ObservableObject {
         var options = LoadOptions()
         options.httpHeaders = headers
         options.matchContentEnabled = Self.matchesContent
+        // Only after the user picked a sound track once. Otherwise the file decides, as always.
+        if let audio = choice.audio { options.preferredAudioLanguages = [audio.code] }
         do {
             try await engine.load(url: url, startPosition: start, options: options)
+            isLoaded = true
+            showRememberedSubtitles()
         } catch is CancellationError {
             // The screen closed.
         } catch {
             if !Task.isCancelled { status = .failed }
         }
+    }
+
+    func choose(sound track: MediaTrack) {
+        guard track.id != tracks.sound else { return }
+        if let language = track.language { choice.audio = language }
+        engine.selectAudioTrack(index: track.id)
+    }
+
+    func choose(_ subtitle: Tracks.Subtitle) {
+        switch subtitle {
+        case .off: choice.subtitles = .off
+        case .file(let file): choice.subtitles = .init(language: file.language)
+        case .track(let id):
+            if let track = tracks.subtitles.first(where: { $0.id == id }), let language = track.language {
+                choice.subtitles = .init(
+                    language: language, isForced: track.isForced, isHearingImpaired: track.isHearingImpaired)
+            }
+        }
+        show(subtitle)
+    }
+
+    /// Files that add-ons found, the best first.
+    func add(_ groups: [SubtitleGroup]) {
+        tracks.groups = groups
+        showRememberedSubtitles()
+    }
+
+    private func showRememberedSubtitles() {
+        guard isLoaded, !hasSubtitles, let wanted = choice.subtitles, wanted.language != nil else { return }
+        if let track = choice.subtitles(in: tracks.subtitles) {
+            show(.track(track.id))
+        } else if !wanted.isForced,
+            let file = tracks.groups.first(where: { $0.language == wanted.language })?.files.first
+        {
+            show(.file(file))
+        }
+    }
+
+    private func show(_ subtitle: Tracks.Subtitle) {
+        hasSubtitles = true
+        tracks.subtitle = subtitle
+        switch subtitle {
+        case .off: engine.clearSubtitle()
+        case .track(let id): engine.selectSubtitleTrack(index: id)
+        case .file(let file):
+            // Its link can hold a key too.
+            for secret in [file.url.absoluteString, file.url.path(percentEncoded: true)] {
+                EngineLog.registerSecret(secret)
+            }
+            let known = engine.externalSubtitleTrackIDs(for: file.url).first
+            let id =
+                known
+                ?? engine.addExternalSubtitleTrack(
+                    ExternalSubtitleTrack(
+                        url: file.url, language: file.language.code, formatHint: Self.format(file.url))
+                ).id
+            engine.selectSubtitleTrack(index: id)
+        }
+    }
+
+    /// Add-ons often give links without an ending. Those are SRT files.
+    private static func format(_ url: URL) -> String? {
+        ["srt", "vtt", "ass", "ssa"].contains(url.pathExtension.lowercased()) ? nil : "srt"
     }
 
     /// Apple's player can start at the beginning after a return, although the engine loaded the right spot.

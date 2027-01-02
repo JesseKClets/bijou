@@ -11,7 +11,7 @@ from pathlib import Path
 
 CLIPS, PORT = Path(sys.argv[1]), int(sys.argv[2])
 MANIFEST = {"id": "test", "version": "1.0.0", "name": "Test add-on", "types": ["movie", "series"],
-            "resources": ["stream"], "idPrefixes": ["tt"], "catalogs": []}
+            "resources": ["stream", "subtitles"], "idPrefixes": ["tt"], "catalogs": []}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -24,6 +24,13 @@ class Handler(BaseHTTPRequestHandler):
             streams = [{"name": f"Test\n{clip.stem}", "title": f"{clip.name}\n{clip.stat().st_size // 1024} KB",
                         "url": f"http://localhost:{PORT}/{clip.name}"} for clip in sorted(CLIPS.glob("*.mkv"))]
             return self.answer(json.dumps({"streams": streams}).encode())
+        if self.path.startswith("/subtitles/"):
+            files = [{"id": str(n), "lang": lang, "url": f"http://localhost:{PORT}/captions/{n}", "subtitleFileName": name}
+                     for n, (lang, name) in enumerate([("eng", "Home.Alone.1990.1080p.BluRay.srt"),
+                                                       ("eng", "Home.Alone.1990.DVDRip.srt"), ("dut", "home_alone.srt")])]
+            return self.answer(json.dumps({"subtitles": files}).encode())
+        if self.path.startswith("/captions/"):
+            return self.answer(b"1\n00:00:00,500 --> 00:00:16,000\nThis is a <i>test</i> subtitle\nwith two lines\n", "text/plain")
         clip = CLIPS / Path(self.path).name
         if clip.suffix == ".mkv" and clip.is_file():
             return self.answer(clip.read_bytes(), "video/x-matroska")

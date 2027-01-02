@@ -183,7 +183,8 @@ Build one part at a time. Each ends in a release, and then **stop until Jesse ha
 **Done when** Jesse can go from a fresh install to watching an episode without help, close the app, and resume at the right spot.
 
 ### M4: Make it feel great
-- Subtitles (choice, size, delay) and audio track choice, remembered per series
+- Subtitles (choice) and audio track choice, remembered per series. Bijou's own menus in Apple's player bar and its own subtitle view, so the way a film is loaded, and with it the sound, stays the same. Moved ahead of search, as v0.0.9.
+- Subtitle delay. The size follows the Apple TV's own subtitle settings.
 - **Best pick:** one button that plays the best stream by his rules: 5.1 first, a size limit, preferred language and resolution. The full list stays one click away.
 - Next episode, smooth scrubbing with the remote, readable error messages with a retry
 - Loading without jumps: placeholders with the final size
