@@ -105,6 +105,8 @@ struct CatalogScreen: View {
                                 }
                             }
                             .id(HomeTop.id)
+                            // So its names are off the screen when the next row is at the top.
+                            .padding(.bottom, 24)
                             .onGeometryChange(for: CGFloat.self, of: \.size.height) { topHeight = $0 }
                         } else if store.rows.isEmpty {
                             PosterRow(title: " ", titles: nil)
