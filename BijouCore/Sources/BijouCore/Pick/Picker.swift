@@ -54,7 +54,9 @@ public struct Picker: Sendable {
         let isTooSharp = release.resolution > most
 
         // Exactly what the user watched before is fine, also if Bijou would not have picked it.
-        let familiar = before.rank(of: stream, release)
+        // Except 7.1 on 5.1 speakers, because there the surrounds stay silent.
+        let isWrongSound = settings.speakers == .surround && release.isSeven
+        let familiar = isWrongSound ? ReleaseMemory.Before.unknown : before.rank(of: stream, release)
         let isSame = familiar == 0 || (familiar < ReleaseMemory.Before.unknown && !isTooHeavy && !isTooSharp)
         let language = languageRank(release)
         guard familiar == 0 || (!release.isCinemaRecording && !release.is3D && language != nil) else { return nil }
@@ -66,7 +68,7 @@ public struct Picker: Sendable {
             isTooSharp ? 1 : 0,
             Double(language ?? 0),
             need == nil && length != nil && speed != nil ? 1 : 0,
-            -soundRank(release.sound),
+            -soundRank(release),
             isOverSize(release, need) ? 1 : 0,
             -Double(release.resolution.rawValue),
             settings.fileSize == .best ? -(release.size ?? 0) : 0,
@@ -77,18 +79,31 @@ public struct Picker: Sendable {
                 "May stop to load"
             } else if isTooSharp {
                 settings.quality == .p2160 ? "No 4K version" : "No 1080p version"
+            } else if isWrongSound {
+                "No 5.1 version"
             } else if settings.speakers == .surround || settings.speakers == .atmos, release.sound < .surround {
                 release.sound == .stereo ? "No 5.1 version" : "Maybe not 5.1"
             } else { nil }
         return (key, Pick(stream: stream, note: note))
     }
 
-    private func soundRank(_ sound: Release.Sound) -> Double {
+    private func soundRank(_ release: Release) -> Double {
         switch settings.speakers {
         case .tv, .two: 0
-        case .surround: Double(min(sound, .surround).rawValue)
-        case .atmos: Double(sound.rawValue)
+        // Any 5.1 first, and 7.1 only before stereo.
+        case .surround: release.isSeven ? 0.5 : Double(min(release.sound, .surround).rawValue)
+        case .atmos: Double(release.sound.rawValue)
         }
+    }
+
+    /// What the video speaks, if that is surely not what the user wants. Names often leave it out, the tracks do not.
+    /// - Parameters:
+    ///   - sounds: The tracks inside the video.
+    ///   - accepted: Fine as well, so one of these is the answer if it is there.
+    public func otherLanguage(in sounds: [MediaTrack], accepting accepted: Set<Language> = []) -> Language? {
+        let spoken = sounds.filter { !$0.isCommentary }.map(\.language)
+        guard !spoken.contains(nil), !spoken.contains(settings.language), !spoken.contains(.english) else { return nil }
+        return spoken.compactMap { $0 }.first(where: accepted.contains) ?? spoken.first ?? nil
     }
 
     /// 0 is right, higher is less sure, and nothing means dubbed in another language.

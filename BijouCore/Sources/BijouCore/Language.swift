@@ -7,7 +7,8 @@ public struct Language: Sendable, Hashable {
     public init?(_ text: String?) {
         let first = text?.trimmingCharacters(in: .whitespaces).lowercased().split { $0 == "-" || $0 == "_" }.first
         guard let first, (2...3).contains(first.count), first.allSatisfy({ $0.isASCII && $0.isLetter }),
-            !["und", "zxx", "mis", "mul"].contains(first)
+            // The last one means "the original", and does not say which.
+            !["und", "zxx", "mis", "mul", "qaa"].contains(first)
         else { return nil }
         let short = String(first)
         code = Self.old[short] ?? Locale.LanguageCode(short).identifier(.alpha2) ?? short

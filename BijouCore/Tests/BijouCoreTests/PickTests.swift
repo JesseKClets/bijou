@@ -152,6 +152,44 @@ func languagesAreRead(name: String, codes: [String]) {
     #expect(best(picker(.atmos), sharp, full) == full)
 }
 
+@Test func sevenSpeakersAreNotGoodForFive() {
+    let five = "Home.Alone.1990.720p.DDP5.1", stereo = "Home.Alone.1990.2160p.AAC2.0"
+    let sevens = [
+        "Home.Alone.1990.2160p.TrueHD.7.1.Atmos", "Home.Alone.1990.2160p.DDP7.1", "Home Alone 1990 2160p DTS-HD MA 7 1",
+        "Home.Alone.1990.2160p.TrueHD.Atmos", "Home.Alone.1990.2160p.DTS-X", "Home Alone 2160p [5.1, 7.1, 5.1]",
+    ]
+    for seven in sevens {
+        #expect(best(picker(.surround), seven, five) == five)
+        #expect(best(picker(.surround), stereo, seven) == seven)
+        #expect(best(picker(.atmos), five, seven) == seven)
+        #expect(picker(.surround).ranked([[stream(seven)]]).first?.note == "No 5.1 version")
+    }
+    // Atmos on 5.1 is normal 5.1 with something extra.
+    let atmos = "Home.Alone.1990.2160p.WEB-DL.DDP5.1.Atmos"
+    #expect(best(picker(.surround), five, atmos) == atmos)
+    #expect(best(picker(.surround), five, "Home.Alone.1990.2160p.TrueHD.Atmos.5.1") != five)
+}
+
+@Test func trueHDInStereoIsNotSeven() {
+    let old = "Home.Alone.1990.1080p.TrueHD.2.0"
+    #expect(best(picker(.surround), old, "Home.Alone.1990.2160p.AAC2.0") == "Home.Alone.1990.2160p.AAC2.0")
+    #expect(!Release(stream(old), title: "Home Alone").isSeven)
+    #expect(!Release(stream("Home.Alone.1990.1080p.TrueHD.1.0"), title: "Home Alone").isSeven)
+}
+
+@Test func aSevenFromBeforeIsNotPickedAgain() {
+    var memory = ReleaseMemory()
+    memory.remember(stream("Show.S01E01.2160p.TrueHD.7.1-ABC", family: "one"), for: episode(1))
+    var picker = picker(.surround, title: "Show")
+    let five = stream("Show.S01E01.1080p.DDP5.1-XYZ", id: 2)
+    for number in [1, 2] {
+        picker.before = memory.before(episode(number))
+        #expect(
+            picker.ranked([[stream("Show.S01E01.2160p.TrueHD.7.1-ABC", family: "one", id: 1), five]]).first?.stream.id
+                == 2)
+    }
+}
+
 @Test func theAddonsOrderDecidesATie() {
     let names = ["A", "B", "C"].map { "Home.Alone.1990.1080p.DDP5.1-\($0)\($0)" }
     #expect(best(picker(.surround), names[1], names[0], names[2]) == names[1])
@@ -252,6 +290,57 @@ private func episode(_ number: Int) -> Playable {
     let text = String(decoding: try memory.json(), as: UTF8.self)
     for word in ["Secret", "SECRET", "GRP", "grp", "example"] { #expect(!text.contains(word)) }
     #expect(throws: (any Error).self) { try ReleaseMemory(json: Data("x".utf8)) }
+}
+
+// MARK: Another language
+
+@Test(
+    arguments: [
+        "Film.1990.PL.1080p.BluRay.DD5.1", "Film.1990.PLDUB.1080p", "Film 1990 1080p Lektor PL",
+        "Film.1990.1080p.DUB.PL",
+    ])
+func polishNamesAreRead(name: String) {
+    #expect(release(name, title: "Film").languages.map(\.code) == ["pl"])
+    #expect(best(picker(title: "Film"), name) == nil)
+}
+
+@Test func polishSubtitlesAreFine() {
+    for name in ["Film.1990.1080p.PL.SUBS", "Film.1990.1080p.Napisy.PL", "Film.1990.1080p.SUB.PL"] {
+        #expect(best(picker(title: "Film"), name) == name)
+    }
+}
+
+private func sound(_ language: String?, _ title: String? = nil) -> MediaTrack {
+    MediaTrack(id: 0, language: Language(language), title: title, sound: "Dolby 5.1")
+}
+
+@Test func theTracksTellTheLanguage() {
+    let english = picker()
+    #expect(english.otherLanguage(in: [sound("pol")])?.code == "pl")
+    #expect(english.otherLanguage(in: [sound("pol"), sound("eng")]) == nil)
+    #expect(english.otherLanguage(in: [sound("pol"), sound("eng", "Commentary")])?.code == "pl")
+    // A Korean series with a French dub in front.
+    let korean = Language("ko")!
+    #expect(english.otherLanguage(in: [sound("fre"), sound("kor")], accepting: [korean]) == korean)
+    #expect(english.otherLanguage(in: [sound("fre")], accepting: [korean])?.code == "fr")
+    // Not sure is not wrong.
+    #expect(english.otherLanguage(in: []) == nil)
+    for code in [nil, "und", "qaa"] { #expect(english.otherLanguage(in: [sound("pol"), sound(code)]) == nil) }
+    // The original is fine for who chose another language.
+    #expect(picker(language: "nl").otherLanguage(in: [sound("eng")]) == nil)
+    #expect(picker(language: "nl").otherLanguage(in: [sound("pol")])?.code == "pl")
+}
+
+@Test func aSeriesInAnotherLanguageIsRemembered() throws {
+    var memory = ReleaseMemory()
+    memory.remember(stream("Show.S01E01.1080p"), for: episode(1), in: Language("ko"))
+    memory = try ReleaseMemory(json: memory.json())
+    #expect(memory.language(episode(2))?.code == "ko")
+    memory.remember(stream("Show.S01E02.1080p"), for: episode(2))
+    #expect(memory.language(episode(3)) == nil)
+    // What older versions of Bijou saved has no language.
+    let old = String(decoding: try memory.json(), as: UTF8.self).replacing(#"language":"#, with: #"other":"#)
+    #expect(try ReleaseMemory(json: Data(old.utf8)).before(episode(1)) == memory.before(episode(1)))
 }
 
 // MARK: Trying and speed

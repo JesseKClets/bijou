@@ -16,6 +16,8 @@ public struct Release: Sendable, Equatable {
 
     public internal(set) var resolution = Resolution.unknown
     public internal(set) var sound = Sound.unknown
+    /// 7.1, or a format that nearly always is. A 5.1 receiver can lose the surround speakers with it.
+    public internal(set) var isSeven = false
     /// In bytes.
     public internal(set) var size: Double?
     /// In the order of the name. Empty if it says nothing.
@@ -47,6 +49,9 @@ public struct Release: Sendable, Equatable {
         resolution = parts.lazy.compactMap(\.resolution).first ?? .unknown
         sound = parts.map(\.sound).filter { $0 != .unknown }.max() ?? .unknown
         if sound == .unknown, parts.contains(where: { $0.has(Self.stereo) }) { sound = .stereo }
+        isSeven =
+            parts.contains(where: \.isSeven)
+            || (sound != .stereo && parts.contains(where: \.isUsuallySeven) && !parts.contains(where: \.isFive))
         isCinemaRecording = parts.contains { $0.has(Self.cinema) }
         is3D = parts.contains { $0.has(Self.threeD) }
         isSample = parts.contains { $0.has(["sample"]) }
@@ -186,10 +191,16 @@ struct Words {
         {
             return .more
         }
-        if channels("5") || has(["ddp51", "dd51", "aac51", "6ch"]) { return .surround }
+        if isFive { return .surround }
         // Old films can have DTS in mono.
         if channels("2", "0") || channels("1", "0") { return .stereo }
         return has(["truehd", "dts", "dtshd"]) ? .surround : .unknown
+    }
+
+    var isSeven: Bool { channels("7") || has(["ddp71", "dd71", "8ch"]) }
+    var isFive: Bool { channels("5") || has(["ddp51", "dd51", "aac51", "6ch"]) }
+    var isUsuallySeven: Bool {
+        has(["truehd", "dtsx"]) || zip(telling, telling.dropFirst()).contains { $0 == ("dts", "x") }
     }
 
     /// "DDP5.1" and "MA 5 1" both become a word that ends in 5, and then a 1.
@@ -251,9 +262,11 @@ struct Words {
         "espanol": "es", "español": "es", "rus": "ru", "mvo": "ru", "avo": "ru", "dvo": "ru", "russian": "ru",
         "ukr": "uk", "ukrainian": "uk", "hin": "hi",
         "hindi": "hi", "tamil": "ta", "telugu": "te", "malayalam": "ml", "kannada": "kn", "bengali": "bn",
-        "pol": "pl", "polish": "pl", "lektor": "pl", "dublado": "pt", "dublagem": "pt", "portuguese": "pt",
+        "pol": "pl", "polish": "pl", "lektor": "pl", "pl": "pl", "pldub": "pl", "dubpl": "pl", "dublado": "pt",
+        "dublagem": "pt", "portuguese": "pt",
         "portugues": "pt", "dutch": "nl", "nld": "nl", "flemish": "nl", "danish": "da", "swedish": "sv", "swe": "sv",
-        "norwegian": "no", "finnish": "fi", "czech": "cs", "cze": "cs", "slovak": "sk", "hungarian": "hu", "hun": "hu",
+        "norwegian": "no", "finnish": "fi", "czech": "cs", "cze": "cs", "cz": "cs", "slovak": "sk", "hungarian": "hu",
+        "hun": "hu",
         "romanian": "ro", "greek": "el", "turkish": "tr", "tur": "tr", "arabic": "ar", "hebrew": "he", "persian": "fa",
         "japanese": "ja", "jpn": "ja", "jap": "ja", "korean": "ko", "kor": "ko", "chinese": "zh", "chi": "zh",
         "mandarin": "zh", "cantonese": "zh", "thai": "th", "vietnamese": "vi", "indonesian": "id",

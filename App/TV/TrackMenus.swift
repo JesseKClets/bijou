@@ -2,49 +2,49 @@ import BijouCore
 import SwiftUI
 import UIKit
 
-/// Our button in the bar of Apple's player. The sound tracks are in Apple's own sound button.
+/// Our two buttons in the bar of Apple's player. Apple's own sound button, for dialogue and loud sounds, stays.
 @MainActor
 enum TrackMenus {
     static func items(_ tracks: Tracks, player: Player) -> [UIMenuElement] {
-        var choices: [UIMenuElement] = []
-        if tracks.hasSubtitles {
-            func action(_ title: String, _ subtitle: Tracks.Subtitle) -> UIAction {
-                UIAction(title: title, state: tracks.subtitle == subtitle ? .on : .off) { [weak player] _ in
-                    player?.choose(subtitle)
-                }
-            }
-            choices.append(action("Off", .off))
-            choices += MediaTrack.named(tracks.subtitles).map { action($0.name, .track($0.item.id)) }
-            choices += tracks.groups.map { group in
-                UIMenu(
-                    title: group.language.name,
-                    children: SubtitleFile.named(group.files).map { action($0.name, .file($0.item)) })
+        [subtitles(tracks, player: player), audio(tracks, player: player)].compactMap { $0 }
+    }
+
+    private static func subtitles(_ tracks: Tracks, player: Player) -> UIMenu {
+        func action(_ title: String, _ subtitle: Tracks.Subtitle) -> UIAction {
+            UIAction(title: title, state: tracks.subtitle == subtitle ? .on : .off) { [weak player] _ in
+                player?.choose(subtitle)
             }
         }
-        if !Player.usesAppleSoundMenu, tracks.sounds.count > 1 {
-            let sounds = MediaTrack.named(tracks.sounds)
-            let current = sounds.first { $0.item.id == tracks.sound }?.name
-            choices.append(
-                UIMenu(
-                    title: current.map { "Audio: \($0)" } ?? "Audio",
-                    children: sounds.map { sound in
-                        UIAction(title: sound.name, state: tracks.sound == sound.item.id ? .on : .off) {
-                            [weak player] _ in player?.choose(sound: sound.item)
-                        }
-                    }))
-        }
-        guard !choices.isEmpty else { return [] }
-        return [
+        let files = tracks.groups.map { group in
             UIMenu(
-                title: Player.usesAppleSoundMenu ? "Subtitles" : "Subtitles and Audio",
-                image: UIImage(systemName: "captions.bubble"), children: choices)
-        ]
+                title: group.language.name,
+                children: SubtitleFile.named(group.files).map { action($0.name, .file($0.item)) })
+        }
+        // Always there, so nobody has to wonder where the button went.
+        let none = UIAction(title: "None Found", attributes: .disabled) { _ in }
+        return UIMenu(
+            title: "Subtitles", image: UIImage(systemName: "captions.bubble"),
+            children: (tracks.hasSubtitles ? [action("Off", .off)] : [none])
+                + MediaTrack.named(tracks.subtitles).map { action($0.name, .track($0.item.id)) } + files)
+    }
+
+    /// Not a waveform, because Apple's own button has that one.
+    private static func audio(_ tracks: Tracks, player: Player) -> UIMenu? {
+        guard !tracks.sounds.isEmpty else { return nil }
+        return UIMenu(
+            title: "Audio", image: UIImage(systemName: "speaker.wave.2"),
+            children: MediaTrack.named(tracks.sounds).map { sound in
+                UIAction(title: sound.name, state: tracks.sound == sound.item.id ? .on : .off) { [weak player] _ in
+                    player?.choose(sound: sound.item)
+                }
+            })
     }
 }
 
 /// The same choices as a list, for our own player view.
 struct TrackList: View {
     @ObservedObject var player: Player
+    let video: Video
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -69,6 +69,16 @@ struct TrackList: View {
                 Section("Audio") {
                     ForEach(MediaTrack.named(tracks.sounds), id: \.item.id) { track in
                         row(track.name, isOn: tracks.sound == track.item.id) { player.choose(sound: track.item) }
+                    }
+                }
+            }
+            if !video.about.isEmpty {
+                // A button, because a list only scrolls to what can have the focus.
+                Section("Version") {
+                    Button {
+                        dismiss()
+                    } label: {
+                        VersionInfo(player: player, video: video)
                     }
                 }
             }

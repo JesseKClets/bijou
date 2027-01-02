@@ -94,6 +94,7 @@ page streams streams still -play tt0099785 "${addon[@]}"
 page player player shoot -play tt0099785 "${addon[@]}" -autoplay YES
 page subtitles subtitles shoot -play tt0099785 "${addon[@]}" -autoplay YES -captions en
 page tracks tracks shoot -play tt0099785 "${addon[@]}" -autoplay YES -tracklist YES
+page version player shoot -play tt0099785 "${addon[@]}" -autoplay YES -version YES
 page search search still -tab search -search "home alone"
 page setup setup still -setupDone NO
 page choices choices still -tab settings -choices YES

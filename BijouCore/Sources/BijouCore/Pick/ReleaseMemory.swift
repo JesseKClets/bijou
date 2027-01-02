@@ -8,6 +8,8 @@ public struct ReleaseMemory: Sendable, Equatable {
         let version: String
         let family: String?
         let maker: String?
+        /// Only if it spoke another language than the user wants, and was played anyway.
+        let language: Language?
     }
 
     /// What was played before, for one film or episode.
@@ -40,13 +42,19 @@ public struct ReleaseMemory: Sendable, Equatable {
 
     public func json() throws -> Data { try JSONEncoder().encode(entries) }
 
-    public mutating func remember(_ stream: MediaStream, for playable: Playable) {
+    public mutating func remember(_ stream: MediaStream, for playable: Playable, in language: Language? = nil) {
         entries.removeAll { $0.playable == playable.id }
         entries.insert(
             Entry(
                 playable: playable.id, title: playable.title.id, version: stream.versionCode,
-                family: stream.familyCode, maker: Release(stream, title: playable.title.name).makerCode), at: 0)
+                family: stream.familyCode, maker: Release(stream, title: playable.title.name).makerCode,
+                language: language), at: 0)
         entries.removeLast(max(entries.count - Self.limit, 0))
+    }
+
+    /// The other language that was fine last time, such as the original one of a Korean series.
+    public func language(_ playable: Playable) -> Language? {
+        entries.first { $0.title == playable.title.id }?.language
     }
 
     public func before(_ playable: Playable) -> Before {
