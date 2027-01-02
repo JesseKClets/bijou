@@ -378,6 +378,7 @@ private struct VersionRow: View {
     let stream: MediaStream
     let playable: Playable
     var why: String?
+    @Environment(PickStore.self) private var memory
 
     var body: some View {
         let release = Release(stream, title: playable.title.name, episode: playable.episodeName)
