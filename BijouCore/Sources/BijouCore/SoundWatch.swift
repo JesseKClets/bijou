@@ -10,8 +10,9 @@ public struct SoundWatch: Sendable {
     /// - Parameter track: Nothing while the engine is changing it.
     /// - Returns: Whether this is a new choice.
     public mutating func changed(to track: MediaTrack.ID?) -> Bool {
-        guard let track, let before = current, track != before else { return false }
+        guard let track else { return false }
+        let before = current
         current = track
-        return true
+        return before != nil && track != before
     }
 }
