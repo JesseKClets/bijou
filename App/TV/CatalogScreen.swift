@@ -30,15 +30,20 @@ struct CatalogScreen: View {
         }
         // `-play tt0099785` opens the streams of that film.
         if place == .home, let id = UserDefaults.standard.string(forKey: "play") {
-            path.append(Versions(playable: Playable(film: Title(id: id, kind: .film, name: "Home Alone"))))
+            path.append(Versions(playable: Self.test(id)))
         }
         // `-pick tt0099785` lets Bijou pick one. `-length` is how long the film should be, in seconds.
         if place == .home, let id = UserDefaults.standard.string(forKey: "pick") {
             let length = UserDefaults.standard.double(forKey: "length")
-            path.append(
-                Playable(film: Title(id: id, kind: .film, name: "Home Alone"), length: length > 0 ? length : nil))
+            path.append(Self.test(id, length: length > 0 ? length : nil))
         }
         _router = State(initialValue: Router(path))
+    }
+
+    private static func test(_ id: String, length: Double? = nil) -> Playable {
+        var film = Playable(film: Title(id: id, kind: .film, name: "Home Alone"), length: length)
+        film.picture = URL(string: "https://images.metahub.space/background/medium/\(id)/img")
+        return film
     }
 
     var body: some View {

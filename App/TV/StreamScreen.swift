@@ -110,7 +110,8 @@ struct StreamScreen: View {
                 .padding(80)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             panel
-                .frame(width: 860)
+                .padding(.horizontal, 60)
+                .frame(width: 900)
                 .frame(maxHeight: .infinity)
                 .background(.regularMaterial)
         }
