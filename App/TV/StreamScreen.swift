@@ -179,6 +179,8 @@ struct StreamScreen: View {
     }
 
     private func play(_ stream: MediaStream, note: String? = nil, isPick: Bool = false, from start: Double? = nil) {
+        // The player on top can stop a list that is still loading.
+        if store.sections != nil { found = store.lists }
         let video = Video(
             name: playable.name, url: stream.url, headers: stream.headers, playable: playable, version: stream.version,
             addons: addons.map(\.address), note: note, isPick: isPick, start: start)
@@ -220,7 +222,9 @@ struct StreamScreen: View {
     }
 
     private func smaller(than stream: MediaStream) -> Pick? {
-        memory.picker(for: playable).smaller(than: stream, in: store.sections == nil ? found : store.lists)
+        // Not one that did not play.
+        let lists = (store.sections == nil ? found : store.lists).map { $0.filter { !tries.hasTried($0) } }
+        return memory.picker(for: playable).smaller(than: stream, in: lists)
     }
 
     /// Only after the user asked for it.
