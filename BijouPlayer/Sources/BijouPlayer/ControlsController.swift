@@ -29,7 +29,7 @@ final class ControlsController: UIViewController {
     private var offersBottom: NSLayoutConstraint?
     private var panel: UIViewController?
     /// Where the focus goes when the system asks.
-    private weak var wanted: UIView?
+    private weak var wanted: (any UIFocusEnvironment)?
     private var watching: Set<AnyCancellable> = []
 
     init(controls: PlayerControls, details: AnyView?) {
@@ -165,7 +165,12 @@ final class ControlsController: UIViewController {
         panel.didMove(toParent: self)
         self.panel = panel
         UIView.animate(withDuration: 0.25) { panel.view.alpha = 1 }
-        focus(panel.view)
+        focus(panel)
+        Task { [weak self, weak panel] in
+            // SwiftUI only has its button after the first time it draws.
+            try? await Task.sleep(for: .milliseconds(100))
+            if let panel, panel === self?.panel { self?.focus(panel) }
+        }
     }
 
     private func closePanel() -> Bool {
@@ -203,8 +208,10 @@ final class ControlsController: UIViewController {
 
     // MARK: The focus
 
-    private func focus(_ part: UIView?) {
+    private func focus(_ part: (any UIFocusEnvironment)?) {
         wanted = part
+        // The system draws the focus around what is there now, so it needs the real size.
+        view.layoutIfNeeded()
         setNeedsFocusUpdate()
         updateFocusIfNeeded()
     }
@@ -213,7 +220,10 @@ final class ControlsController: UIViewController {
 
     override func shouldUpdateFocus(in context: UIFocusUpdateContext) -> Bool {
         // No direction means that the app asked for it.
-        context.focusHeading.isEmpty || controls.maySwitchButton
+        if context.focusHeading.isEmpty { return true }
+        // The bar is under the panel.
+        if controls.mode == .details, context.nextFocusedItem === bar { return false }
+        return controls.maySwitchButton
     }
 
     override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
@@ -300,7 +310,8 @@ final class ControlsController: UIViewController {
             case .controls: controls.use()
             case .scrub:
                 let now = ProcessInfo.processInfo.systemUptime
-                for step in 0...12 {
+                // A few seconds, because the test clips are short.
+                for step in 0...6 {
                     let angle = Double(step) * 0.1
                     controls.move(x: 0.9 * sin(angle), y: 0.9 * cos(angle), at: now + Double(step) * 0.016)
                 }

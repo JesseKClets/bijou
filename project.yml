@@ -49,3 +49,24 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.jesseklets.bijou.tv
         TARGETED_DEVICE_FAMILY: "3"
         ASSETCATALOG_COMPILER_APPICON_NAME: App Icon & Top Shelf Image
+  RemoteTests:  # presses the buttons of the remote in the simulator, never part of the app
+    type: bundle.ui-testing
+    platform: tvOS
+    sources: [RemoteTests]
+    dependencies:
+      - target: BijouTV
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.jesseklets.bijou.remotetests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  BijouTV:
+    build:
+      targets:
+        BijouTV: all
+  RemoteTests:
+    build:
+      targets:
+        RemoteTests: [test]
+    test:
+      targets: [RemoteTests]

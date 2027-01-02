@@ -101,7 +101,7 @@ page subtitles subtitles shoot -play tt0099785 "${addon[@]}" -autoplay YES -capt
 # What the remote opens in the player. Each needs a moment after the film began.
 for part in controls scrub subtitles audio details; do
   settle=3
-  page "player-$part" player shoot -play tt0099785 "${addon[@]}" -autoplay YES -player "$part"
+  page "player-$part" player shoot -play tt0099785 "${addon[@]}" -autoplay YES -captions en -player "$part"
 done
 settle=0.5
 page search search still -tab search -search "home alone"
