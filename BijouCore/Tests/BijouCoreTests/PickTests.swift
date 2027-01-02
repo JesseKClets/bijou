@@ -319,6 +319,10 @@ private func sound(_ language: String?, _ title: String? = nil) -> MediaTrack {
     #expect(english.otherLanguage(in: [sound("pol")])?.code == "pl")
     #expect(english.otherLanguage(in: [sound("pol"), sound("eng")]) == nil)
     #expect(english.otherLanguage(in: [sound("pol"), sound("eng", "Commentary")])?.code == "pl")
+    // A Korean series with a French dub in front.
+    let korean = Language("ko")!
+    #expect(english.otherLanguage(in: [sound("fre"), sound("kor")], accepting: [korean]) == korean)
+    #expect(english.otherLanguage(in: [sound("fre")], accepting: [korean])?.code == "fr")
     // Not sure is not wrong.
     #expect(english.otherLanguage(in: []) == nil)
     for code in [nil, "und", "qaa"] { #expect(english.otherLanguage(in: [sound("pol"), sound(code)]) == nil) }

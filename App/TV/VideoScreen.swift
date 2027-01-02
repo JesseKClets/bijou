@@ -163,8 +163,9 @@ struct VideoScreen: View {
 
     /// It plays, but a version that Bijou picked must also speak the right language.
     private func finishSpoken(in playable: Playable) {
-        let other = picks.picker(for: playable).otherLanguage(in: player.tracks.sounds)
-        let isFine = other.map { video.accepts.contains($0) || player.choice.audio == $0 } ?? true
+        let accepted = video.accepts.union([player.choice.audio].compactMap { $0 })
+        let other = picks.picker(for: playable).otherLanguage(in: player.tracks.sounds, accepting: accepted)
+        let isFine = other.map(accepted.contains) ?? true
         finish(isFine || !video.isPick, other)
     }
 
