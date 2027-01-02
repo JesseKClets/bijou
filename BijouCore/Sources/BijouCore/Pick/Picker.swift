@@ -122,6 +122,16 @@ public struct Picker: Sendable {
         }
     }
 
+    /// What the video speaks, if that is surely not what the user wants. Names often leave it out, the tracks do not.
+    /// - Parameters:
+    ///   - sounds: The tracks inside the video.
+    ///   - accepted: Fine as well, so one of these is the answer if it is there.
+    public func otherLanguage(in sounds: [MediaTrack], accepting accepted: Set<Language> = []) -> Language? {
+        let spoken = sounds.filter { !$0.isCommentary }.map(\.language)
+        guard !spoken.contains(nil), !spoken.contains(settings.language), !spoken.contains(.english) else { return nil }
+        return spoken.compactMap { $0 }.first(where: accepted.contains) ?? spoken.first ?? nil
+    }
+
     /// 0 is right, higher is less sure, and nothing means dubbed in another language.
     private func languageRank(_ release: Release) -> Int? {
         let wanted = settings.language

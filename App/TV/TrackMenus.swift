@@ -9,8 +9,7 @@ enum TrackMenus {
         [subtitles(tracks, shift: shift, player: player), audio(tracks, player: player)].compactMap { $0 }
     }
 
-    private static func subtitles(_ tracks: Tracks, shift: SubtitleShift, player: Player) -> UIMenu? {
-        guard tracks.hasSubtitles else { return nil }
+    private static func subtitles(_ tracks: Tracks, shift: SubtitleShift, player: Player) -> UIMenu {
         func action(_ title: String, _ subtitle: Tracks.Subtitle) -> UIAction {
             UIAction(title: title, state: tracks.subtitle == subtitle ? .on : .off) { [weak player] _ in
                 player?.choose(subtitle)
@@ -21,9 +20,11 @@ enum TrackMenus {
                 title: group.language.name,
                 children: SubtitleFile.named(group.files).map { action($0.name, .file($0.item)) })
         }
+        // Always there, so nobody has to wonder where the button went.
+        let none = UIAction(title: "None Found", attributes: .disabled) { _ in }
         return UIMenu(
             title: "Subtitles", image: UIImage(systemName: "captions.bubble"),
-            children: [action("Off", .off)]
+            children: (tracks.hasSubtitles ? [action("Off", .off)] : [none])
                 + MediaTrack.named(tracks.subtitles).map { action($0.name, .track($0.item.id)) } + files
                 + (tracks.subtitle == .off ? [] : [timing(shift, player: player)]))
     }
@@ -40,7 +41,7 @@ enum TrackMenus {
 
     /// Not a waveform, because Apple's own button has that one.
     private static func audio(_ tracks: Tracks, player: Player) -> UIMenu? {
-        guard tracks.sounds.count > 1 else { return nil }
+        guard !tracks.sounds.isEmpty else { return nil }
         return UIMenu(
             title: "Audio", image: UIImage(systemName: "speaker.wave.2"),
             children: MediaTrack.named(tracks.sounds).map { sound in
@@ -54,6 +55,7 @@ enum TrackMenus {
 /// The same choices as a list, for our own player view.
 struct TrackList: View {
     @ObservedObject var player: Player
+    let video: Video
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -88,6 +90,16 @@ struct TrackList: View {
                 Section("Audio") {
                     ForEach(MediaTrack.named(tracks.sounds), id: \.item.id) { track in
                         row(track.name, isOn: tracks.sound == track.item.id) { player.choose(sound: track.item) }
+                    }
+                }
+            }
+            if !video.about.isEmpty {
+                // A button, because a list only scrolls to what can have the focus.
+                Section("Version") {
+                    Button {
+                        dismiss()
+                    } label: {
+                        VersionInfo(player: player, video: video)
                     }
                 }
             }

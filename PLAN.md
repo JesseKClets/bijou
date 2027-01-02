@@ -183,12 +183,13 @@ Build one part at a time. Each ends in a release, and then **stop until Jesse ha
 **Done when** Jesse can go from a fresh install to watching an episode without help, close the app, and resume at the right spot.
 
 ### M4: Make it feel great
-- Subtitles (choice) and audio track choice, remembered per series. Our own "Subtitles" and "Audio" buttons in Apple's player bar, with short names, and our own subtitle view. Apple's sound button stays for its own options. The engine's `nativeAudioTrackMenu` was tried in v0.0.11 and is off again. Moved ahead of search, as v0.0.9.
+- Subtitles (choice) and audio track choice, remembered per series. Our own "Subtitles" and "Audio" buttons in Apple's player bar, always there, with names like "English - Dolby Digital 5.1 (Default)", and our own subtitle view. Apple's sound button stays for its own options. The engine's `nativeAudioTrackMenu` was tried in v0.0.11 and is off again. Moved ahead of search, as v0.0.9.
 - Subtitle delay, in half seconds under Subtitles, for this video only. The size follows the Apple TV's own subtitle settings.
 - **Best pick**, v0.0.11. All rules are in BijouCore, tested with messy names. It decides which version is picked, never how it is played.
   - Setup, once, and later under Settings: highest quality, TV or receiver, speakers, language. Only under Settings: file size. Good defaults, so it can be skipped.
   - Play picks and starts. Holding Play, or "Other Versions", opens the full list.
-  - Never by itself: what the debrid service does not have ready, cinema recordings, 3D, samples, and versions dubbed in another language.
+  - Never by itself: what the debrid service does not have ready, cinema recordings, 3D, samples, and versions dubbed in another language. Names often hide that, so a picked version whose sound tracks are all in another language is skipped too. If there is nothing else, it plays and says so. English is always fine, because nearly everything is made in it.
+  - The Version tab in Apple's player shows which version plays: poster, plot, size, picture, sound and the name from the add-on.
   - TV or two speakers: resolution first. 5.1: 5.1 before resolution, and 7.1 only if there is no 5.1, because a 5.1 receiver can lose the surrounds. 7.1 / Atmos: those first, then 5.1, then resolution. A tie keeps the add-on's order.
   - Nothing fits: the closest, with a few words about why.
   - A failed stream or a short waiting clip: the next one. After 3 tries, the list.

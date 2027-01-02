@@ -29,6 +29,9 @@ struct StreamScreen: View {
     /// Nothing between two tries.
     @State private var playing: Playing?
     @State private var tries = Tries()
+    /// The best one that plays, but in another language. For when there is nothing else, as with a Korean film.
+    @State private var spare: (stream: MediaStream, language: Language)?
+    @State private var accepts: Set<Language> = []
     @State private var trying: Task<Void, Never>?
     @State private var loading: Task<Void, Never>?
     /// Slow add-ons get their time once, not before every try.
@@ -261,7 +264,11 @@ struct StreamScreen: View {
         if store.sections != nil { found = store.lists }
         let video = Video(
             name: playable.name, url: stream.url, headers: stream.headers, playable: playable, version: stream.version,
-            addons: addons.map(\.address), note: note, isPick: isPick, start: start ?? (hasPlayed ? nil : self.start))
+            about: [stream.name, stream.details, stream.filename].compactMap { $0 },
+            size: Release(stream, title: playable.title.name).size, addons: addons.map(\.address),
+            catalogs: library.addresses, note: note, isPick: isPick,
+            accepts: accepts.union([memory.language(for: playable)].compactMap { $0 }),
+            start: start ?? (hasPlayed ? nil : self.start))
         playing = Playing(video: video, stream: stream)
         isPlaying = true
     }
@@ -280,10 +287,13 @@ struct StreamScreen: View {
                 if isDone || ContinuousClock.now - started > Self.patience {
                     await measureOnce()
                     guard !Task.isCancelled, isPlaying || !isNext else { return }
-                    if let pick = tries.next(memory.picker(for: playable).ranked(found)) {
+                    var picker = memory.picker(for: playable)
+                    // More from the same makers would speak that language too.
+                    if spare != nil { picker.before = .init() }
+                    if let pick = tries.next(picker.ranked(found)) {
                         return play(pick.stream, note: pick.note, isPick: true)
                     }
-                    if isDone || tries.isOver { return showList() }
+                    if isDone || tries.isOver { return playSpare() }
                 }
                 try? await Task.sleep(for: .milliseconds(100))
             }
@@ -317,6 +327,12 @@ struct StreamScreen: View {
         }
     }
 
+    private func playSpare() {
+        guard let (stream, language) = spare, !accepts.contains(language) else { return showList() }
+        accepts.insert(language)
+        play(stream, note: "Only found in \(language.name)", isPick: true)
+    }
+
     private func showList() {
         if found.contains(where: { !$0.isEmpty }) {
             reason = tries.hasTried ? "These did not play. Choose another one." : "Nothing fits. Choose one yourself."
@@ -325,14 +341,15 @@ struct StreamScreen: View {
         isPlaying = false
     }
 
-    private func ended(_ video: Video, _ stream: MediaStream, _ plays: Bool) {
+    private func ended(_ video: Video, _ stream: MediaStream, _ plays: Bool, _ other: Language?) {
         // A late answer of one that is gone already.
         guard isPlaying, playing?.video.id == video.id else { return }
         if plays {
             hasPlayed = true
             if next == nil, playable.kind == .series { Task { next = await findNext() } }
-            memory.remember(stream, for: playable)
+            memory.remember(stream, for: playable, in: other)
         } else if video.isPick {
+            if let other, spare == nil { spare = (stream, other) }
             playing = nil
             tryNext()
         }
@@ -384,7 +401,7 @@ private struct Playing {
 private struct PlayingScreen: View {
     @Binding var playing: Playing?
     let playable: Playable
-    let ended: (Video, MediaStream, Bool) -> Void
+    let ended: (Video, MediaStream, Bool, Language?) -> Void
     let smaller: (MediaStream) -> Pick?
     let playSmaller: (Pick, Double) -> Void
     let next: Playable?
@@ -393,7 +410,7 @@ private struct PlayingScreen: View {
     var body: some View {
         if let playing {
             VideoScreen(
-                video: playing.video, onResult: { ended(playing.video, playing.stream, $0) },
+                video: playing.video, onResult: { ended(playing.video, playing.stream, $0, $1) },
                 smaller: { smaller(playing.stream) }, onSmaller: playSmaller, next: next, onNext: playNext
             )
             .id(playing.video.id)

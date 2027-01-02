@@ -13,12 +13,20 @@ struct Video: Identifiable {
     var playable: Playable?
     /// What the stream is called, to find subtitles that fit.
     var version = ""
+    /// What the add-on says about it, as in the list of versions.
+    var about: [String] = []
+    /// In bytes, if the add-on says it.
+    var size: Double?
     /// Where to look for subtitles.
     var addons: [AddonAddress] = []
+    /// Where to look for what the film is about.
+    var catalogs: [AddonAddress] = []
     /// A few words about the version, if it is not what the user asked for.
     var note: String?
     /// Bijou picked this one, so it goes on to the next if it does not play.
     var isPick = false
+    /// Other languages that are fine for this one.
+    var accepts: Set<Language> = []
     /// In seconds. Nothing means where the user stopped last time.
     var start: Double?
 }
@@ -26,8 +34,8 @@ struct Video: Identifiable {
 /// Plays one video on the whole screen: in Apple's player, or in our own view if Apple's cannot show the picture.
 struct VideoScreen: View {
     let video: Video
-    /// Whether the real video plays. Called once.
-    var onResult: (Bool) -> Void = { _ in }
+    /// Whether the real video plays, and its language if the user wants another one. Called once.
+    var onResult: (Bool, Language?) -> Void = { _, _ in }
     /// A clearly smaller version, if there is one.
     var smaller: () -> Pick? = { nil }
     /// The user wants that one, from this spot.
@@ -80,8 +88,8 @@ struct VideoScreen: View {
                 }
             }
             .modifier(NextQuestion(isShown: $asksNext, name: next?.episode, play: onNext) { dismiss() })
-            .onChange(of: player.status) { _, status in
-                guard !hasStarted, status == .playing || status == .paused else { return }
+            .onChange(of: isRight && (player.status == .playing || player.status == .paused)) { _, shows in
+                guard !hasStarted, shows else { return }
                 withAnimation(.easeOut(duration: 0.6)) { hasStarted = true }
             }
             .modifier(
@@ -100,9 +108,9 @@ struct VideoScreen: View {
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active { remember() }
             }
-            .task(id: player.status == .playing ? player.sound ?? "" : nil) {
+            .task(id: isShown ? player.sound ?? "" : nil) {
                 // Once, and not again after every pause.
-                guard player.status == .playing, (player.sound ?? "") != shownSound else {
+                guard isShown, (player.sound ?? "") != shownSound else {
                     return withAnimation { showsSound = false }
                 }
                 shownSound = player.sound ?? ""
@@ -147,9 +155,9 @@ struct VideoScreen: View {
                     Button("Back") { dismiss() }
                 }
             } else if player.drawsOwnPicture {
-                OwnPicture(player: player, name: video.name)
+                OwnPicture(player: player, video: video)
             } else {
-                SystemPlayer(player: player, actions: actions)
+                SystemPlayer(player: player, video: video, actions: actions)
             }
             if !hasStarted, player.status != .failed || (video.isPick && !hasResult) {
                 StartView(name: video.name, picture: video.playable?.picture)
@@ -173,6 +181,10 @@ struct VideoScreen: View {
         }
     }
 
+    /// Not while a picked version can still turn out to be the wrong one.
+    private var isRight: Bool { hasResult || !video.isPick }
+    private var isShown: Bool { player.status == .playing && isRight }
+
     /// Waits until it is clear whether the real video plays.
     private func watchStart() async {
         guard let playable = video.playable else { return }
@@ -189,20 +201,29 @@ struct VideoScreen: View {
                 if video.isPick, loading > 30 { return finish(false) }
             case .playing, .paused, .ended:
                 if player.duration > 0 {
-                    return finish(!Tries.isWaitingClip(player.duration, length: length))
+                    if Tries.isWaitingClip(player.duration, length: length) { return finish(false) }
+                    return finishSpoken(in: playable)
                 }
                 if player.status == .ended { return finish(false) }
                 // Some servers never say how long it is.
                 playing += step
-                if playing > 5 { return finish(true) }
+                if playing > 5 { return finishSpoken(in: playable) }
             }
             try? await Task.sleep(for: .seconds(step))
         }
     }
 
-    private func finish(_ plays: Bool) {
+    /// It plays, but a version that Bijou picked must also speak the right language.
+    private func finishSpoken(in playable: Playable) {
+        let accepted = video.accepts.union([player.choice.audio].compactMap { $0 })
+        let other = picks.picker(for: playable).otherLanguage(in: player.tracks.sounds, accepting: accepted)
+        let isFine = other.map(accepted.contains) ?? true
+        finish(isFine || !video.isPick, other)
+    }
+
+    private func finish(_ plays: Bool, _ other: Language? = nil) {
         if plays || !video.isPick { hasResult = true } else { player.stop() }
-        onResult(plays)
+        onResult(plays, other)
     }
 
     /// Shown by Apple's player, at the bottom of the picture.
@@ -309,6 +330,7 @@ private struct PlayerAction {
 /// Apple's player screen. It also starts the sound, see "Who owns the audio session" in the engine's guide.
 private struct SystemPlayer: UIViewControllerRepresentable {
     let player: Player
+    let video: Video
     let actions: [PlayerAction]
 
     @MainActor final class Coordinator { var links: Set<AnyCancellable> = [] }
@@ -329,6 +351,15 @@ private struct SystemPlayer: UIViewControllerRepresentable {
             }
             .store(in: &context.coordinator.links)
         addSubtitles(to: controller)
+        if !video.about.isEmpty {
+            let version = UIHostingController(
+                rootView: VersionInfo(player: player, video: video)
+                    .background(.regularMaterial, in: .rect(cornerRadius: 24)))
+            version.title = "Version"
+            version.view.backgroundColor = .clear
+            version.preferredContentSize = CGSize(width: 0, height: 350)
+            controller.customInfoViewControllers = [version]
+        }
         return controller
     }
 
@@ -361,7 +392,8 @@ private struct SystemPlayer: UIViewControllerRepresentable {
 /// For formats that Apple's player shows as a black screen. Simple controls: play, pause, and 10 seconds back or on.
 private struct OwnPicture: View {
     @ObservedObject var player: Player
-    let name: String
+    let video: Video
+    private var name: String { video.name }
     @State private var touched = Date.now
     @State private var showsControls = true
     @State private var showsTracks = false
@@ -393,11 +425,20 @@ private struct OwnPicture: View {
                 case .right: skip(10)
                 default:
                     touched = .now
-                    showsTracks = player.tracks.hasSubtitles || player.tracks.sounds.count > 1
+                    showsTracks = player.tracks.hasSubtitles || player.tracks.sounds.count > 1 || !video.about.isEmpty
                 }
             }
-            .sheet(isPresented: $showsTracks) { TrackList(player: player) }
+            .sheet(isPresented: $showsTracks) {
+                TrackList(player: player, video: video)
+            }
             #if DEBUG
+                // `-version YES` at launch shows the panel that Apple's player has, for screenshots.
+                .overlay(alignment: .top) {
+                    if UserDefaults.standard.bool(forKey: "version") {
+                        VersionInfo(player: player, video: video).frame(height: 350)
+                        .background(.regularMaterial, in: .rect(cornerRadius: 24)).padding(60)
+                    }
+                }
                 // `-tracklist YES` at launch opens the list, for screenshots.
                 .onChange(of: player.tracks.groups.isEmpty, initial: true) { _, isEmpty in
                     if !isEmpty, UserDefaults.standard.bool(forKey: "tracklist") { showsTracks = true }

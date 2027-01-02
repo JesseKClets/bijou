@@ -44,8 +44,10 @@ final class PickStore {
             speed: speed, before: memory.before(playable))
     }
 
-    func remember(_ stream: MediaStream, for playable: Playable) {
-        memory.remember(stream, for: playable)
+    func language(for playable: Playable) -> Language? { memory.language(playable) }
+
+    func remember(_ stream: MediaStream, for playable: Playable, in language: Language?) {
+        memory.remember(stream, for: playable, in: language)
         if let json = try? memory.json() { UserDefaults.standard.set(json, forKey: Self.played) }
     }
 }
