@@ -46,6 +46,7 @@ final class Player: ObservableObject {
     private var skipping: Task<Void, Never>?
     private var leaving: AnyCancellable?
     private var returning: Task<Void, Never>?
+    private var returnPosition = 0.0
     private static let log = PlayerLog()
 
     init(screen: Screen = .own) {
@@ -119,18 +120,26 @@ final class Player: ObservableObject {
 
     /// Apple's player can start at the beginning after a return, although the engine loaded the right spot.
     private func keepSpot() {
+        // Leaving again while the film is still on its way back: the old spot is the right one.
+        let isOnItsWay = returning != nil && position < ReturnSpot.beginning
+        let left = isOnItsWay ? returnPosition : position
         returning?.cancel()
-        guard var spot = ReturnSpot(position) else { return }
+        returning = nil
+        guard var spot = ReturnSpot(left) else { return }
+        returnPosition = left
         returning = Task { [weak self] in
             while !spot.isDone {
                 try? await Task.sleep(for: .milliseconds(100))
                 guard let self, !Task.isCancelled else { return }
-                // Not while the video is away or loading.
-                guard !engine.needsForegroundVideoRestore, status == .playing || status == .paused else { continue }
-                if let target = spot.check(position: position, isPlaying: status == .playing) {
+                if status == .failed || status == .ended { break }
+                // Not while the video is away, loading or seeking.
+                let phase = engine.playbackPhase
+                guard !engine.needsForegroundVideoRestore, phase == .playing || phase == .paused else { continue }
+                if let target = spot.check(position: position, isPlaying: phase == .playing) {
                     await engine.seek(to: target)
                 }
             }
+            if !Task.isCancelled { self?.returning = nil }
         }
     }
 

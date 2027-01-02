@@ -9,7 +9,7 @@ public struct ReturnSpot: Sendable, Equatable {
     private var checksElsewhere = 0
 
     /// So close to the beginning that it cannot be the right spot.
-    static let beginning: Double = 5
+    public static let beginning: Double = 5
     static let maxCorrections = 3
     /// This many checks in a row, paused somewhere else, is the user's choice.
     static let checksForChoice = 10
@@ -23,6 +23,7 @@ public struct ReturnSpot: Sendable, Equatable {
     /// Call this about ten times a second, once the film is back. Returns where to go, if it is in the wrong place.
     public mutating func check(position now: Double, isPlaying: Bool) -> Double? {
         guard !isDone, now.isFinite else { return nil }
+        if isPlaying { checksElsewhere = 0 }
         if isPlaying, now < Self.beginning {
             guard corrections < Self.maxCorrections else {
                 isDone = true

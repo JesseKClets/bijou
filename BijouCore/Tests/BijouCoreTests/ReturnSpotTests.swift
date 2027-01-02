@@ -52,3 +52,11 @@ import Testing
     #expect(spot.check(position: .nan, isPlaying: true) == nil)
     #expect(!spot.isDone)
 }
+
+@Test func onlyChecksInARowAreAChoice() throws {
+    var spot = try #require(ReturnSpot(600))
+    for _ in 0..<9 { _ = spot.check(position: 300, isPlaying: false) }
+    _ = spot.check(position: 600, isPlaying: true)
+    _ = spot.check(position: 300, isPlaying: false)
+    #expect(!spot.isDone)
+}
