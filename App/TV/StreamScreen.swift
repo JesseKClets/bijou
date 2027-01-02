@@ -33,6 +33,7 @@ struct StreamScreen: View {
     /// The last complete answers, because the list can be loading again while a video is on top.
     @State private var found: [[MediaStream]] = []
     @State private var showsList = false
+    @State private var hasMeasured = false
     /// Why the list is there although the user did not ask for it.
     @State private var reason: String?
     @Environment(PickStore.self) private var memory
@@ -83,7 +84,7 @@ struct StreamScreen: View {
             if picks, !showsList, playing == nil, trying == nil { tryNext() }
         }
         .fullScreenCover(isPresented: $isPlaying, onDismiss: closed) {
-            PlayingScreen(playing: $playing, ended: ended)
+            PlayingScreen(playing: $playing, ended: ended, smaller: smaller(than:), playSmaller: playSmaller)
                 .presentationBackground(.black)
         }
         .onDisappear {
@@ -177,10 +178,10 @@ struct StreamScreen: View {
         attempt += 1
     }
 
-    private func play(_ stream: MediaStream, note: String? = nil, isPick: Bool = false) {
+    private func play(_ stream: MediaStream, note: String? = nil, isPick: Bool = false, from start: Double? = nil) {
         let video = Video(
             name: playable.name, url: stream.url, headers: stream.headers, playable: playable, version: stream.version,
-            addons: addons.map(\.address), note: note, isPick: isPick)
+            addons: addons.map(\.address), note: note, isPick: isPick, start: start)
         playing = Playing(video: video, stream: stream)
         isPlaying = true
     }
@@ -197,6 +198,8 @@ struct StreamScreen: View {
                 if store.sections != nil { found = store.lists }
                 let isDone = store.isDone || (store.sections == nil && !found.isEmpty)
                 if isDone || ContinuousClock.now - started > Self.patience {
+                    await measureOnce()
+                    guard !Task.isCancelled, isPlaying || !isNext else { return }
                     if let pick = tries.next(memory.picker(for: playable).ranked(found)) {
                         return play(pick.stream, note: pick.note, isPick: true)
                     }
@@ -204,6 +207,31 @@ struct StreamScreen: View {
                 }
                 try? await Task.sleep(for: .milliseconds(100))
             }
+        }
+    }
+
+    /// The first time, before there is a speed from playing. At most 3 seconds.
+    private func measureOnce() async {
+        let picks = memory.picker(for: playable).ranked(found)
+        guard memory.speed == nil, !hasMeasured, picks.count > 1 else { return }
+        hasMeasured = true
+        let speed = await SpeedProbe.measure(picks[0].stream)
+        if !Task.isCancelled { memory.learn(speed: speed) }
+    }
+
+    private func smaller(than stream: MediaStream) -> Pick? {
+        memory.picker(for: playable).smaller(than: stream, in: store.sections == nil ? found : store.lists)
+    }
+
+    /// Only after the user asked for it.
+    private func playSmaller(_ pick: Pick, from spot: Double) {
+        trying?.cancel()
+        playing = nil
+        trying = Task {
+            // The old player needs a moment to let go of the sound.
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled, isPlaying else { return }
+            play(pick.stream, note: pick.note, from: spot)
         }
     }
 
@@ -244,10 +272,16 @@ private struct Playing {
 private struct PlayingScreen: View {
     @Binding var playing: Playing?
     let ended: (Video, MediaStream, Bool) -> Void
+    let smaller: (MediaStream) -> Pick?
+    let playSmaller: (Pick, Double) -> Void
 
     var body: some View {
         if let playing {
-            VideoScreen(video: playing.video) { ended(playing.video, playing.stream, $0) }.id(playing.video.id)
+            VideoScreen(
+                video: playing.video, onResult: { ended(playing.video, playing.stream, $0) },
+                smaller: { smaller(playing.stream) }, onSmaller: playSmaller
+            )
+            .id(playing.video.id)
         } else {
             ProgressView().focusable()
         }

@@ -19,6 +19,8 @@ struct Video: Identifiable {
     var note: String?
     /// Bijou picked this one, so it goes on to the next if it does not play.
     var isPick = false
+    /// In seconds. Nothing means where the user stopped last time.
+    var start: Double?
 }
 
 /// Plays one video on the whole screen: in Apple's player, or in our own view if Apple's cannot show the picture.
@@ -26,7 +28,12 @@ struct VideoScreen: View {
     let video: Video
     /// Whether the real video plays. Called once.
     var onResult: (Bool) -> Void = { _ in }
+    /// A clearly smaller version, if there is one.
+    var smaller: () -> Pick? = { nil }
+    /// The user wants that one, from this spot.
+    var onSmaller: (Pick, Double) -> Void = { _, _ in }
     @State private var hasResult = false
+    @State private var offer: Pick?
     @StateObject private var player = Player(screen: .system)
     @State private var showsSound = false
     @State private var shownSound: String?
@@ -34,6 +41,7 @@ struct VideoScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(WatchStore.self) private var watched
     @Environment(TrackStore.self) private var memory
+    @Environment(PickStore.self) private var picks
 
     var body: some View {
         ZStack {
@@ -51,7 +59,7 @@ struct VideoScreen: View {
             } else if player.drawsOwnPicture {
                 OwnPicture(player: player, name: video.name)
             } else {
-                SystemPlayer(player: player)
+                SystemPlayer(player: player, playSmaller: offer == nil ? nil : playSmaller)
                 if player.systemPlayer == nil { ProgressView() }
             }
         }
@@ -71,7 +79,7 @@ struct VideoScreen: View {
         }
         .ignoresSafeArea()
         .task {
-            let start = video.playable.flatMap(watched.history.position)
+            let start = video.start ?? video.playable.flatMap(watched.history.position)
             await player.play(
                 video.url, headers: video.headers, name: video.name, from: start,
                 choice: video.playable.map { memory.choice(for: $0.title.id) } ?? .init())
@@ -84,6 +92,29 @@ struct VideoScreen: View {
             player.add(SubtitleGroup.groups(files, for: video.version, preferring: languages))
         }
         .task { await watchStart() }
+        .onChange(of: player.keepsWaiting) { _, keepsWaiting in
+            guard keepsWaiting else { return }
+            picks.learn(speed: player.speed, hadToWait: true)
+            offer = smaller()
+        }
+        .alert(
+            "This keeps stopping to load",
+            isPresented: .init {
+                offer != nil && player.drawsOwnPicture
+            } set: {
+                if !$0 { offer = nil }
+            }
+        ) {
+            Button("Play a Smaller Version", action: playSmaller)
+            Button("Keep Watching", role: .cancel) {}
+        }
+        .saysReady("offer", offer != nil)
+        #if DEBUG
+            // `-waits YES` at launch acts as if the video keeps stopping, for the simulator check.
+            .task(id: hasResult) {
+                if hasResult, UserDefaults.standard.bool(forKey: "waits") { offer = smaller() }
+            }
+        #endif
         .onChange(of: player.choice) { _, choice in
             if let playable = video.playable { memory.remember(choice, for: playable.title.id) }
         }
@@ -116,6 +147,7 @@ struct VideoScreen: View {
         }
         .onDisappear {
             if player.status != .ended { remember() }
+            if video.playable != nil { picks.learn(speed: player.speed, hadToWait: player.hadToWait) }
             player.stop()
         }
         .saysReady("player", showsSound)
@@ -153,6 +185,16 @@ struct VideoScreen: View {
         onResult(plays)
     }
 
+    private func playSmaller() {
+        guard let pick = offer else { return }
+        offer = nil
+        let spot = player.position
+        remember()
+        picks.learn(speed: player.speed, hadToWait: true)
+        player.stop()
+        onSmaller(pick, spot)
+    }
+
     private func remember(ended: Bool = false) {
         guard let playable = video.playable, ended || !player.isReturning else { return }
         watched.record(playable, position: ended ? player.duration : player.position, duration: player.duration)
@@ -162,6 +204,8 @@ struct VideoScreen: View {
 /// Apple's player screen. It also starts the sound, see "Who owns the audio session" in the engine's guide.
 private struct SystemPlayer: UIViewControllerRepresentable {
     let player: Player
+    /// Shows Apple's button for it at the bottom of the picture.
+    let playSmaller: (() -> Void)?
 
     @MainActor final class Coordinator { var links: Set<AnyCancellable> = [] }
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -197,7 +241,13 @@ private struct SystemPlayer: UIViewControllerRepresentable {
         subtitles.didMove(toParent: controller)
     }
 
-    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {}
+    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
+        guard controller.contextualActions.isEmpty != (playSmaller == nil) else { return }
+        controller.contextualActions =
+            playSmaller.map { play in
+                [UIAction(title: "Play a Smaller Version") { _ in play() }]
+            } ?? []
+    }
 
     static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: Coordinator) {
         coordinator.links = []

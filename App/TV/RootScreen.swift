@@ -21,6 +21,16 @@ struct RootScreen: View {
                 .tag(Tab.search)
             SettingsScreen(player: player, library: library).tabItem { Text("Settings") }.tag(Tab.settings)
         }
+        #if DEBUG
+            // `-probe <link>` at launch measures that, for the simulator check. The test server sends 40 Mbit/s.
+            .task {
+                guard let url = UserDefaults.standard.string(forKey: "probe").flatMap(URL.init(string:)) else { return }
+                let stream = MediaStream(id: 0, name: "", details: nil, url: url, headers: [:], filename: nil)
+                let speed = await SpeedProbe.measure(stream) ?? 0
+                print("SPEED \(Int(speed / 1_000_000))")
+                if (30_000_000...55_000_000).contains(speed) { print("READY speed") }
+            }
+        #endif
         // Going back is fine too. Then the defaults stay.
         .fullScreenCover(
             isPresented: .init {

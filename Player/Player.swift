@@ -43,6 +43,14 @@ final class Player: ObservableObject {
     /// What the user picked, to start with and to remember.
     @Published private(set) var choice = TrackChoice()
 
+    /// The video keeps stopping to load, so a smaller version would be better.
+    @Published private(set) var keepsWaiting = false
+    private(set) var hadToWait = false
+    /// What the connection reached at its best while playing.
+    var speed: Double? { speedMeter.speed }
+    private var speedMeter = SpeedMeter(span: 5)
+    private var waits = WaitCounter()
+
     let engine = AetherEngine()
     private let screen: Screen
     private var skipTarget: Double?
@@ -86,6 +94,12 @@ final class Player: ObservableObject {
                 return label?.isEmpty == false ? label : nil
             }
             .removeDuplicates().assign(to: &$sound)
+        engine.diagnostics.$liveTelemetry.compactMap { $0?.demuxerBytesFetched }
+            .sink { [weak self] in self?.speedMeter.add(bytes: $0, at: ProcessInfo.processInfo.systemUptime) }
+            .store(in: &watching)
+        engine.$playbackPhase.removeDuplicates().scan((PlaybackPhase.idle, PlaybackPhase.idle)) { ($0.1, $1) }
+            .sink { [weak self] in self?.countWaits(from: $0.0, to: $0.1) }
+            .store(in: &watching)
         // There is no button to shift subtitles yet, and without this the engine reads the video twice.
         engine.maximumSubtitleAdvanceSeconds = 0
         engine.$audioTracks.combineLatest(engine.$activeAudioTrackIndex, engine.$subtitleTracks)
@@ -99,6 +113,21 @@ final class Player: ObservableObject {
                 if tracks != self.tracks { self.tracks = tracks }
             }
             .store(in: &watching)
+    }
+
+    private func countWaits(from old: PlaybackPhase, to new: PlaybackPhase) {
+        let now = ProcessInfo.processInfo.systemUptime
+        func isJump(_ phase: PlaybackPhase) -> Bool { [.idle, .loading, .seeking].contains(phase) }
+        // Both the start and the end of it, because loading goes on after a jump.
+        if isJump(old) || isJump(new) { return waits.jump(at: now) }
+        switch new {
+        case .rebuffering, .stalled:
+            // Loading and then reconnecting is one wait.
+            guard old == .playing else { return }
+            hadToWait = true
+            if waits.wait(at: now) { keepsWaiting = true }
+        default: break
+        }
     }
 
     func play(_ url: URL, audio: AudioMode) async {
