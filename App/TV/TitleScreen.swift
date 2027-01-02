@@ -92,12 +92,13 @@ private enum TitleLayout {
     static let series: CGFloat = 450
 }
 
-private struct Heading: View {
+struct Heading: View {
     let name: String
     let facts: [String]
     let description: String?
     /// One line for the name, because it changes with the episode and nothing may jump.
     var isSeries = false
+    var lines = 3
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -109,7 +110,7 @@ private struct Heading: View {
                 .foregroundStyle(.white.opacity(0.85))
             Text(description ?? " ")
                 .font(.callout)
-                .lineLimit(3, reservesSpace: true)
+                .lineLimit(lines, reservesSpace: true)
                 .frame(maxWidth: 1100, alignment: .leading)
         }
     }
@@ -117,7 +118,7 @@ private struct Heading: View {
 
 extension WatchHistory.Entry {
     /// "1 h 3 min left"
-    fileprivate var left: String {
+    var left: String {
         let time = Duration.seconds(max(duration - position, 60))
         return "\(time.formatted(.units(allowed: [.hours, .minutes], width: .narrow))) left"
     }

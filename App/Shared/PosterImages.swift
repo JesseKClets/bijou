@@ -5,7 +5,7 @@ import UIKit
 enum PosterImages {
     private static let memory: NSCache<NSURL, UIImage> = {
         let cache = NSCache<NSURL, UIImage>()
-        cache.countLimit = 150
+        cache.totalCostLimit = 250_000_000  // bytes, because a big picture takes as much as ten posters
         return cache
     }()
 
@@ -17,15 +17,30 @@ enum PosterImages {
         return URLSession(configuration: settings)
     }()
 
-    static func cached(_ url: URL) -> UIImage? { memory.object(forKey: url as NSURL) }
+    private static func key(_ url: URL, _ width: CGFloat?) -> NSURL {
+        guard let width, let sized = URL(string: "\(url.absoluteString)#\(Int(width))") else { return url as NSURL }
+        return sized as NSURL
+    }
 
-    static func load(_ url: URL) async -> UIImage? {
-        if let image = cached(url) { return image }
+    static func cached(_ url: URL, width: CGFloat? = nil) -> UIImage? { memory.object(forKey: key(url, width)) }
+
+    /// - Parameter width: The most pixels it needs. Nothing keeps the size of the file.
+    static func load(_ url: URL, width: CGFloat? = nil) async -> UIImage? {
+        if let image = cached(url, width: width) { return image }
         guard let (data, response) = try? await session.data(from: url),
-            (response as? HTTPURLResponse)?.statusCode == 200,
-            let image = await UIImage(data: data)?.byPreparingForDisplay()
+            (response as? HTTPURLResponse)?.statusCode == 200, let file = UIImage(data: data)
         else { return nil }
-        memory.setObject(image, forKey: url as NSURL)
-        return image
+        let pixels = file.size.width * file.scale
+        let ready: UIImage? =
+            if let width, pixels > width {
+                await file.byPreparingThumbnail(
+                    ofSize: CGSize(width: width, height: file.size.height * file.scale * width / pixels))
+            } else {
+                await file.byPreparingForDisplay()
+            }
+        guard let ready else { return nil }
+        let size = ready.size.width * ready.size.height * ready.scale * ready.scale
+        memory.setObject(ready, forKey: key(url, width), cost: Int(size) * 4)
+        return ready
     }
 }

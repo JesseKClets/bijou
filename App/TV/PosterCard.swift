@@ -29,47 +29,6 @@ struct PosterCard: View {
     }
 }
 
-/// Something the user has not finished. It goes straight to its streams.
-private struct ContinueCard: View {
-    let entry: WatchHistory.Entry
-    let remove: () -> Void
-
-    var body: some View {
-        NavigationLink(value: entry.playable) {
-            Poster(title: entry.playable.title)
-                .overlay(alignment: .bottom) { WatchedBar(progress: entry.progress) }
-                .hoverEffect(.highlight)
-            Caption(text: entry.playable.episode ?? entry.playable.name)
-        }
-        .buttonStyle(.borderless)
-        .contextMenu {
-            OtherVersionsButton(playable: entry.playable)
-            Button("Remove", systemImage: "trash", role: .destructive, action: remove)
-        }
-        .accessibilityLabel(entry.playable.name)
-        .accessibilityValue("\(Int(entry.progress * 100)) percent watched")
-    }
-}
-
-struct ContinueRow: View {
-    let watched: WatchStore
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            Text("Continue Watching").font(.headline).accessibilityAddTraits(.isHeader)
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: 48) {
-                    ForEach(watched.history.unfinished, id: \.playable.title.id) { entry in
-                        ContinueCard(entry: entry) { watched.remove(entry.playable.title.id) }
-                    }
-                }
-            }
-            .scrollClipDisabled()
-        }
-        .focusSection()
-    }
-}
-
 /// How far the user got, at the bottom of a picture.
 struct WatchedBar: View {
     let progress: Double

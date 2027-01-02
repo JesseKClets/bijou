@@ -7,7 +7,7 @@ options:
 settings:
   base:
     APP_DISPLAY_NAME: Bijou   # the only place with the name people see
-    MARKETING_VERSION: 0.0.14  # raise this before a release
+    MARKETING_VERSION: 0.0.15  # raise this before a release
     CURRENT_PROJECT_VERSION: 1  # GitHub fills in its run number
     SWIFT_VERSION: "6.0"
 packages:

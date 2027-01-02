@@ -14,6 +14,9 @@ struct CatalogScreen: View {
     @State private var store: CatalogStore
     @State private var attempt = 0
     @State private var router: Router
+    @State private var home = HomeStore()
+    /// The focus is not in the rows with posters.
+    @State private var isAtTop = true
 
     init(place: CatalogRow.Place, library: AddonLibrary) {
         self.place = place
@@ -45,7 +48,7 @@ struct CatalogScreen: View {
         NavigationStack(path: $router.path) { content.titleDestinations(library) }
             .environment(router)
             .task(id: Load(addons: library.addresses, attempt: attempt)) { await store.load(from: library.addresses) }
-            .saysReady("home", store.phase == .ready)
+            .saysReady("home", store.phase == .ready && (place != .home || home.shown != nil))
     }
 
     @ViewBuilder private var content: some View {
@@ -58,26 +61,54 @@ struct CatalogScreen: View {
                 Button("Try Again") { attempt += 1 }
             }
         } else {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 40) {
-                    if place == .home, !watched.history.unfinished.isEmpty {
-                        ContinueRow(watched: watched)
+            ScrollViewReader { scroll in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 40) {
+                        if place == .home {
+                            HomeTop(
+                                name: top.name, items: top.items, store: home, addons: library.addresses,
+                                remove: watched.remove
+                            ) {
+                                guard !isAtTop else { return }
+                                isAtTop = true
+                                // All of it, and not only the row.
+                                withAnimation { scroll.scrollTo(HomeTop.id, anchor: .top) }
+                            }
+                            .id(HomeTop.id)
+                        } else if store.rows.isEmpty {
+                            PosterRow(title: " ", titles: nil)
+                        }
+                        if store.rows.isEmpty { PosterRow(title: " ", titles: nil) }
+                        ForEach(rows) { PosterRow(title: $0.title, titles: $0.titles) { isAtTop = false } }
                     }
-                    if store.rows.isEmpty {
-                        PosterRow(title: " ", titles: nil)
-                        PosterRow(title: " ", titles: nil)
-                    }
-                    ForEach(store.rows) { PosterRow(title: $0.title, titles: $0.titles) }
                 }
+                .scrollClipDisabled()
             }
-            .scrollClipDisabled()
+            .background { if place == .home { HomePicture(shown: home.shown, isVisible: isAtTop) } }
         }
+    }
+
+    /// What the user has not finished, or else the first row.
+    private var top: (name: String, items: [TopItem]?) {
+        let unfinished = watched.history.unfinished
+        if !unfinished.isEmpty {
+            return ("Continue Watching", unfinished.map { TopItem(title: $0.playable.title, entry: $0) })
+        }
+        return (store.rows.first?.title ?? " ", store.rows.first?.titles?.map { TopItem(title: $0) })
+    }
+
+    /// Without the one that is at the top already.
+    private var rows: [CatalogStore.Row] {
+        place == .home && watched.history.unfinished.isEmpty ? Array(store.rows.dropFirst()) : store.rows
     }
 }
 
 struct PosterRow: View {
     let title: String
     let titles: [Title]?
+    /// The focus came to this row.
+    var onFocus: () -> Void = {}
+    @FocusState private var focused: Title.ID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
@@ -85,7 +116,7 @@ struct PosterRow: View {
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 48) {
                     if let titles {
-                        ForEach(titles) { PosterCard(title: $0) }
+                        ForEach(titles) { PosterCard(title: $0).focused($focused, equals: $0.id) }
                     } else {
                         // Same size as the real thing, so nothing jumps.
                         ForEach(0..<6, id: \.self) { _ in PosterPlaceholder() }
@@ -98,5 +129,6 @@ struct PosterRow: View {
             .scrollDisabled(titles == nil)
         }
         .focusSection()
+        .onChange(of: focused) { _, id in if id != nil { onFocus() } }
     }
 }
