@@ -50,8 +50,12 @@ public struct Picker: Sendable {
     /// - Parameter picks: In the order of `ranked`.
     public func highlights(of picks: [Pick], count: Int = 5) -> [Pick] {
         var seen = Set<String>()
+        // Two add-ons can have the same link.
+        var links = Set<URL>()
         // Not lazy: that would ask twice, and then nothing is new.
-        let different = picks.filter { seen.insert(Release($0.stream, title: title).label).inserted }
+        let different = picks.filter {
+            links.insert($0.stream.url).inserted && seen.insert(Release($0.stream, title: title).label).inserted
+        }
         return Array(different.prefix(count))
     }
 

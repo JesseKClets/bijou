@@ -116,6 +116,10 @@ struct CatalogScreen: View {
                     }
                 }
                 .scrollClipDisabled()
+                #if DEBUG
+                    // The bar would keep the focus.
+                    .toolbar(UserDefaults.standard.bool(forKey: "scrolled") ? .hidden : .automatic, for: .tabBar)
+                #endif
                 .scrollTargetBehavior(PastTheTop(height: place == .home ? topHeight + Self.spacing : 0))
             }
             .background { if place == .home { HomePicture(shown: home.shown, isVisible: isAtTop) } }
@@ -188,12 +192,12 @@ struct PosterRow: View {
         .focusSection()
         .onChange(of: focused) { _, id in if id != nil { onFocus() } }
         #if DEBUG
-            .task {
-                guard startsFocused else { return }
+            .task(id: startsFocused ? titles?.first?.id : nil) {
+                guard startsFocused, titles?.isEmpty == false else { return }
                 try? await Task.sleep(for: .seconds(2))
                 focused = titles?.first?.id
                 try? await Task.sleep(for: .seconds(1))
-                print("READY scrolled")
+                if !Task.isCancelled { print("READY scrolled") }
             }
         #endif
     }

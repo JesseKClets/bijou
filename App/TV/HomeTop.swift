@@ -21,13 +21,10 @@ struct HomePicture: View {
             Color.black.overlay {
                 ZStack {
                     if let shown, let image = shown.image {
-                        Image(uiImage: image).resizable().scaledToFill()
-                            .id(shown.title.id)
-                            // The old one goes at once, so it is never behind the text of the new one.
-                            .transition(.asymmetric(insertion: .opacity, removal: .identity))
+                        // The old one goes at once, so it is never behind the text of the new one.
+                        FadingIn(image: image).id(shown.title.id)
                     }
                 }
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: shown?.title.id)
             }
             .clipped()
             TextShade()
@@ -36,6 +33,18 @@ struct HomePicture: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.4), value: isVisible)
         .ignoresSafeArea()
         .accessibilityHidden(true)
+    }
+}
+
+private struct FadingIn: View {
+    let image: UIImage
+    @State private var isShown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Image(uiImage: image).resizable().scaledToFill()
+            .opacity(isShown ? 1 : 0)
+            .onAppear { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { isShown = true } }
     }
 }
 

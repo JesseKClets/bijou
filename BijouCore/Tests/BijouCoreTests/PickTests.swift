@@ -477,6 +477,10 @@ func versionsHaveShortNames(details: String, label: String) {
     #expect(picker.highlights(of: picks).map(\.stream.id) == [1, 3, 0])
     #expect(picker.highlights(of: picks, count: 2).map(\.stream.id) == [1, 3])
     #expect(picker.highlights(of: []).isEmpty)
+    // The same link, and another add-on says more about it.
+    let again = MediaStream(
+        id: 0, name: "Other", details: "Home.Alone.1990.1080p", url: streams[1].url, headers: [:], filename: nil)
+    #expect(picker.highlights(of: picker.ranked([streams, [again]])).count == 3)
 }
 
 @Test func theFullListStartsWithWhatFits() {

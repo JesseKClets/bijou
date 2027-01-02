@@ -53,6 +53,7 @@ struct StreamScreen: View {
     @State private var hasWaited = false
     /// The list goes to this row, and it gets the focus.
     @State private var target: Row?
+    /// Only if it really played. After an error, the selection stays where it was.
     @State private var lastPlayed: URL?
     /// After that, it goes on where the user stopped, also after From the Start.
     @State private var hasPlayed = false
@@ -183,22 +184,34 @@ struct StreamScreen: View {
         return ScrollViewReader { scroll in
             List {
                 if let reason { Text(reason).font(.callout).foregroundStyle(.secondary) }
-                if let best { Section("Bijou's Pick") { row(best, why: best.why) } }
+                if let best {
+                    Section {
+                        row(best, why: best.why)
+                    } header: {
+                        header("Bijou's Pick")
+                    }
+                }
                 if isShort {
                     Section {
                         ForEach(few.dropFirst(), id: \.stream.url) { row($0, why: $0.note) }
-                        Button("Show All") {
+                        Button {
                             showsAll = true
                             target = first
+                        } label: {
+                            Text("Show All").font(.headline)
                         }
                         .focused($focused, equals: .all)
                     } header: {
-                        if few.count > 1 { Text("Other Versions") }
+                        if few.count > 1 { header("Other Versions") }
                     }
                 } else {
                     ForEach(sections) { section in
                         if !isOnly(best, in: section) {
-                            Section(section.name) { rows(section, picks, without: best?.stream.url) }
+                            Section {
+                                rows(section, picks, without: best?.stream.url)
+                            } header: {
+                                header(section.name)
+                            }
                         }
                     }
                 }
@@ -222,6 +235,9 @@ struct StreamScreen: View {
         }
     }
 
+    /// Lighter than the system's, which is hard to read from the couch here.
+    private func header(_ text: String) -> some View { Text(text).foregroundStyle(.white.opacity(0.7)) }
+
     private func row(_ pick: Pick, why: String?) -> some View {
         Button {
             play(pick.stream, note: pick.note)
@@ -238,9 +254,12 @@ struct StreamScreen: View {
         let picker = memory.picker(for: playable)
         let picks = picker.ranked(store.lists).filter { !tries.hasTried($0.stream) }
         let few = store.isDone ? picker.highlights(of: picks) : []
-        let isInShort = !showsAll && !hasWaited && few.contains { $0.stream.url == url }
-        if isInShort || few.first?.stream.url == url {
+        let isShort = !showsAll && !hasWaited
+        if few.first?.stream.url == url || (isShort && few.contains { $0.stream.url == url }) {
             target = .pick(url)
+        } else if isShort, let best = few.first {
+            // A smaller version that is only in the full list.
+            target = .pick(best.stream.url)
         } else {
             for section in store.sections ?? [] {
                 guard case .list(let list) = section.answer, let stream = list.streams.first(where: { $0.url == url })
@@ -323,7 +342,7 @@ struct StreamScreen: View {
             catalogs: library.addresses, note: note, isPick: isPick,
             accepts: accepts.union([memory.language(for: playable)].compactMap { $0 }),
             start: start ?? (hasPlayed ? nil : self.start))
-        lastPlayed = stream.url
+        lastPlayed = nil
         playing = Playing(video: video, stream: stream)
         isPlaying = true
     }
@@ -401,6 +420,7 @@ struct StreamScreen: View {
         guard isPlaying, playing?.video.id == video.id else { return }
         if plays {
             hasPlayed = true
+            lastPlayed = stream.url
             if next == nil, playable.kind == .series { Task { next = await findNext() } }
             memory.remember(stream, for: playable, in: other)
         } else if video.isPick {

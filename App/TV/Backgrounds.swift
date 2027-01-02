@@ -2,7 +2,9 @@ import SwiftUI
 
 extension View {
     /// The same plain background on every screen without a picture.
-    func plainBackground() -> some View { background { Color.black.ignoresSafeArea() } }
+    func plainBackground() -> some View {
+        frame(maxWidth: .infinity, maxHeight: .infinity).background { Color.black.ignoresSafeArea() }
+    }
 }
 
 /// Makes a picture dark where the text is: on the left and at the bottom.

@@ -17,6 +17,7 @@ struct SearchScreen: View {
     @State private var text = UserDefaults.standard.string(forKey: "search") ?? ""
     @State private var attempt = 0
     @State private var router = Router()
+    @State private var isBesideKeyboard = false
 
     var body: some View {
         NavigationStack(path: $router.path) {
@@ -60,8 +61,18 @@ struct SearchScreen: View {
                 // `-scrolled YES` at launch shows the end, for screenshots.
                 .defaultScrollAnchor(UserDefaults.standard.bool(forKey: "scrolled") ? .bottom : .top)
             #endif
-            // Not under the top bar or over the keyboard.
-            .clipped()
+            .scrollClipDisabled()
+            // The keyboard is on the left or above this, which depends on the remote. On the left it stays there, so
+            // nothing may slide over it or under the top bar. Above, it scrolls away with the rest.
+            .onGeometryChange(for: Bool.self) {
+                $0.frame(in: .global).minX > 300
+            } action: {
+                isBesideKeyboard = $0
+            }
+            .mask {
+                Rectangle().padding(.top, isBesideKeyboard ? 0 : -2000).padding(.leading, isBesideKeyboard ? 0 : -2000)
+                    .padding([.trailing, .bottom], -2000)
+            }
             .padding(.leading, -Self.margin)
         }
     }
