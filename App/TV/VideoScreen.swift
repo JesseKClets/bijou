@@ -65,14 +65,14 @@ struct VideoScreen: View {
                     video.url, headers: video.headers, name: video.name, from: start,
                     choice: video.playable.map { memory.choice(for: $0.title.id) } ?? .init())
             }
-            .task {
-                guard let playable = video.playable else { return }
+            .task(id: attempt) {
+                guard let playable = video.playable, player.tracks.groups.isEmpty else { return }
                 let files = await Fetch.subtitles(playable, from: video.addons)
                 guard !Task.isCancelled, !files.isEmpty else { return }
                 let languages = Locale.preferredLanguages.compactMap { Language($0) }
                 player.add(SubtitleGroup.groups(files, for: video.version, preferring: languages))
             }
-            .task(id: attempt) { await watchStart() }
+            .task(id: attempt) { if !hasResult { await watchStart() } }
             .task(id: next == nil) {
                 while next != nil, !Task.isCancelled {
                     isAtEnd = WatchHistory.isAtEnd(player.position, of: player.duration)
@@ -215,7 +215,8 @@ struct VideoScreen: View {
 
     private func tryAgain() {
         if player.position > 0 { failedAt = player.position }
-        hasResult = false
+        // A picked one that played before stays the one to watch.
+        if !video.isPick { hasResult = false }
         hasStarted = false
         player.startAgain()
         attempt += 1

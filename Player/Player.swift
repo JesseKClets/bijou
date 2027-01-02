@@ -320,6 +320,8 @@ final class Player: ObservableObject {
         stop()
         isLoaded = false
         hasSubtitles = false
+        tracks.subtitle = .off
+        readSubtitlesAhead()
         status = .loading
     }
 
