@@ -123,7 +123,7 @@ struct VideoScreen: View {
             } else if player.drawsOwnPicture {
                 OwnPicture(player: player, name: video.name)
             } else {
-                SystemPlayer(player: player, playSmaller: offer == nil ? nil : { playSmaller() })
+                SystemPlayer(player: player, playSmaller: smallerAction)
             }
             if !hasStarted, player.status != .failed || (video.isPick && !hasResult) {
                 StartView(name: video.name, picture: video.playable?.picture)
@@ -177,6 +177,11 @@ struct VideoScreen: View {
     private func finish(_ plays: Bool) {
         if plays || !video.isPick { hasResult = true } else { player.stop() }
         onResult(plays)
+    }
+
+    private var smallerAction: (@MainActor () -> Void)? {
+        guard offer != nil else { return nil }
+        return { playSmaller() }
     }
 
     private func playSmaller() {
