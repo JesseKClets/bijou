@@ -183,7 +183,7 @@ Build one part at a time. Each ends in a release, and then **stop until Jesse ha
 **Done when** Jesse can go from a fresh install to watching an episode without help, close the app, and resume at the right spot.
 
 ### M4: Make it feel great
-- Subtitles (choice) and audio track choice, remembered per series. One button in Apple's player bar, "Subtitles and Audio", with short names, next to Apple's own sound button, and its own subtitle view, so the way a film is loaded, and with it the sound, stays the same. Moved ahead of search, as v0.0.9.
+- Subtitles (choice) and audio track choice, remembered per series. Our own "Subtitles" button in Apple's player bar, with short names, and our own subtitle view. The sound tracks are in Apple's own sound button, with the engine's `nativeAudioTrackMenu`, from v0.0.11. That only changes how a film with more than one sound track is loaded, and one line in `Player.swift` turns it off. Moved ahead of search, as v0.0.9.
 - Subtitle delay. The size follows the Apple TV's own subtitle settings.
 - **Best pick**, v0.0.11. All rules are in BijouCore, tested with messy names. It decides which version is picked, never how it is played.
   - Setup, once, and later under Settings: highest quality, TV or receiver, speakers, language. Only under Settings: file size. Good defaults, so it can be skipped.
