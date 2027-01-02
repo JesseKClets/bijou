@@ -90,6 +90,7 @@ page continue home still -tab home -watched tt0099785
 page resume title still -film tt0099785 -watched tt0099785
 page film title still -film tt0099785
 page series title still -series tt0944947
+page episodes title still -series tt0944947 -episodes tt0944947
 page streams streams still -play tt0099785 "${addon[@]}"
 page player player shoot -play tt0099785 "${addon[@]}" -autoplay YES
 page subtitles subtitles shoot -play tt0099785 "${addon[@]}" -autoplay YES -captions en

@@ -9,7 +9,8 @@ struct StreamScreen: View {
     }
 
     private struct Row: Hashable {
-        let addon: AddonAddress
+        /// Nothing for the one Bijou picked.
+        let addon: AddonAddress?
         /// Nothing for a message.
         var stream: MediaStream.ID?
     }
@@ -18,6 +19,8 @@ struct StreamScreen: View {
     let library: AddonLibrary
     /// Whether Bijou picks one. If nothing plays, the list still comes.
     let picks: Bool
+    /// In seconds. Nothing means where the user stopped last time.
+    var start: Double?
     /// How long slow add-ons get, if there is something to play already.
     private static let patience = Duration.seconds(5)
 
@@ -55,7 +58,8 @@ struct StreamScreen: View {
     var body: some View {
         Group {
             if picks, !showsList {
-                ProgressView("Finding the best version").focusable()
+                StartView(name: playable.name, picture: playable.picture, status: "finding the best version")
+                    .focusable()
             } else {
                 content
             }
@@ -84,8 +88,10 @@ struct StreamScreen: View {
             if picks, !showsList, playing == nil, trying == nil { tryNext() }
         }
         .fullScreenCover(isPresented: $isPlaying, onDismiss: closed) {
-            PlayingScreen(playing: $playing, ended: ended, smaller: smaller(than:), playSmaller: playSmaller)
-                .presentationBackground(.black)
+            PlayingScreen(
+                playing: $playing, playable: playable, ended: ended, smaller: smaller(than:), playSmaller: playSmaller
+            )
+            .presentationBackground(.black)
         }
         .onDisappear {
             if !isPlaying {
@@ -95,7 +101,29 @@ struct StreamScreen: View {
         }
     }
 
-    @ViewBuilder private var content: some View {
+    /// The list on the right, with the picture of the film still there.
+    private var content: some View {
+        HStack(spacing: 0) {
+            Text(playable.name).font(.title2).bold().lineLimit(3).accessibilityAddTraits(.isHeader)
+                .padding(80)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            panel
+                .frame(width: 860)
+                .frame(maxHeight: .infinity)
+                .background(.regularMaterial)
+        }
+        .background {
+            ZStack {
+                Color.black
+                WebImage(url: playable.picture) { Color.clear }
+                LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .center, endPoint: .bottom)
+            }
+            .accessibilityHidden(true)
+        }
+        .ignoresSafeArea()
+    }
+
+    @ViewBuilder private var panel: some View {
         if let sections = store.sections {
             if sections.isEmpty {
                 ContentUnavailableView {
@@ -106,22 +134,61 @@ struct StreamScreen: View {
                     Button("Try Again", action: retry)
                 }
             } else {
-                List {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(playable.name).font(.title2).bold().accessibilityAddTraits(.isHeader)
-                        if let reason { Text(reason).foregroundStyle(.secondary) }
-                    }
-                    ForEach(sections) { section in
-                        Section(section.name) { rows(section) }
-                    }
-                }
+                list(sections)
             }
         } else {
             ProgressView().focusable()
         }
     }
 
-    @ViewBuilder private func rows(_ section: StreamStore.Section) -> some View {
+    private func list(_ sections: [StreamStore.Section]) -> some View {
+        // Only when everyone answered, so the top row does not change under the user's finger.
+        let best = store.isDone ? memory.picker(for: playable).ranked(store.lists).first : nil
+        return ScrollViewReader { scroll in
+            List {
+                if let reason { Text(reason).font(.callout).foregroundStyle(.secondary) }
+                if let best {
+                    Section("Bijou's Pick") {
+                        Button {
+                            play(best.stream, note: best.note)
+                        } label: {
+                            VersionRow(stream: best.stream, playable: playable, why: best.why)
+                        }
+                        .focused($focused, equals: Row(addon: nil, stream: best.stream.id))
+                        .id(Row(addon: nil, stream: best.stream.id))
+                    }
+                }
+                ForEach(sections) { section in
+                    Section(section.name) { rows(section, without: best?.stream.url) }
+                }
+            }
+            .contentMargins(.vertical, 60, for: .scrollContent)
+            .onChange(of: store.isDone, initial: true) { _, isDone in
+                guard isDone, !hasSelected else { return }
+                let first = best.map { Row(addon: nil, stream: $0.stream.id) } ?? firstRow(sections)
+                guard let first else { return }
+                hasSelected = true
+                Task {
+                    // The row has to be there first.
+                    try? await Task.sleep(for: .milliseconds(50))
+                    scroll.scrollTo(first, anchor: .top)
+                    focused = first
+                }
+            }
+        }
+    }
+
+    private func firstRow(_ sections: [StreamStore.Section]) -> Row? {
+        sections.first.map { section in
+            if case .list(let list) = section.answer, let first = list.streams.first {
+                Row(addon: section.id, stream: first.id)
+            } else {
+                Row(addon: section.id)
+            }
+        }
+    }
+
+    @ViewBuilder private func rows(_ section: StreamStore.Section, without best: URL?) -> some View {
         switch section.answer {
         case .waiting:
             ProgressView().frame(maxWidth: .infinity).focusable()
@@ -135,20 +202,14 @@ struct StreamScreen: View {
         case .list(let list) where list.streams.isEmpty:
             again("\(section.name) found nothing.", section)
         case .list(let list):
-            ForEach(list.streams) { stream in
+            ForEach(list.streams.filter { $0.url != best }) { stream in
                 Button {
                     play(stream)
                 } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(stream.name).font(.headline)
-                        if let details = stream.details {
-                            Text(details).font(.caption).foregroundStyle(.secondary).lineLimit(4)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    VersionRow(stream: stream, playable: playable)
                 }
                 .focused($focused, equals: Row(addon: section.id, stream: stream.id))
-                .onAppear { selectFirst(Row(addon: section.id, stream: stream.id)) }
+                .id(Row(addon: section.id, stream: stream.id))
             }
         }
     }
@@ -162,14 +223,7 @@ struct StreamScreen: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .focused($focused, equals: Row(addon: section.id))
-        .onAppear { selectFirst(Row(addon: section.id)) }
-    }
-
-    /// The first answer gets the focus. What arrives later does not take it away.
-    private func selectFirst(_ row: Row) {
-        guard !hasSelected else { return }
-        hasSelected = true
-        focused = row
+        .id(Row(addon: section.id))
     }
 
     private func retry() {
@@ -201,7 +255,7 @@ struct StreamScreen: View {
                     await measureOnce()
                     guard !Task.isCancelled, isPlaying || !isNext else { return }
                     if let pick = tries.next(memory.picker(for: playable).ranked(found)) {
-                        return play(pick.stream, note: pick.note, isPick: true)
+                        return play(pick.stream, note: pick.note, isPick: true, from: start)
                     }
                     if isDone || tries.isOver { return showList() }
                 }
@@ -262,6 +316,24 @@ struct StreamScreen: View {
     }
 }
 
+/// "4K · Dolby 5.1 · 14 GB", and one line about it. Never the raw file name.
+private struct VersionRow: View {
+    let stream: MediaStream
+    let playable: Playable
+    var why: String?
+
+    var body: some View {
+        let release = Release(stream, title: playable.title.name, episode: playable.episodeName)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(release.label).font(.headline)
+            if let line = why ?? release.about {
+                Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 private struct Playing {
     let video: Video
     let stream: MediaStream
@@ -271,6 +343,7 @@ private struct Playing {
 /// A view of its own with a binding: a cover that reads the state directly can open with the old one.
 private struct PlayingScreen: View {
     @Binding var playing: Playing?
+    let playable: Playable
     let ended: (Video, MediaStream, Bool) -> Void
     let smaller: (MediaStream) -> Pick?
     let playSmaller: (Pick, Double) -> Void
@@ -283,7 +356,7 @@ private struct PlayingScreen: View {
             )
             .id(playing.video.id)
         } else {
-            ProgressView().focusable()
+            StartView(name: playable.name, picture: playable.picture).focusable()
         }
     }
 }
