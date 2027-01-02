@@ -2,6 +2,10 @@
 name: simulator
 on:
   workflow_dispatch:
+    inputs:
+      screens:
+        description: Only these screens, such as "home tracks". Empty means all.
+        default: ""
   push:
     branches: [main]  # only builds, so that new branches find compiled packages in the cache
     paths: [Package.resolved]
@@ -70,7 +74,9 @@ jobs:
           scripts/wait-for-app.sh
           tar -xzf app.tgz
           xcrun simctl install "$SIM" BijouTV.app
-      - run: scripts/screenshots.sh shots clips
+      - run: scripts/screenshots.sh shots clips "$SCREENS"
+        env:
+          SCREENS: ${{ inputs.screens }}
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
