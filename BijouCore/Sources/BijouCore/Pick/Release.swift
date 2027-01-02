@@ -18,6 +18,8 @@ public struct Release: Sendable, Equatable {
     public internal(set) var sound = Sound.unknown
     /// 7.1, or a format that nearly always is. A 5.1 receiver can lose the surround speakers with it.
     public internal(set) var isSeven = false
+    /// Such as "Dolby Atmos 7.1". Nothing if the name does not say.
+    public internal(set) var soundName: String?
     /// In bytes.
     public internal(set) var size: Double?
     /// In the order of the name. Empty if it says nothing.
@@ -52,6 +54,7 @@ public struct Release: Sendable, Equatable {
         isSeven =
             parts.contains(where: \.isSeven)
             || (parts.contains(where: \.isUsuallySeven) && !parts.contains(where: \.isFive))
+        soundName = Self.soundName(parts, isSeven: parts.contains(where: \.isSeven), isStereo: sound == .stereo)
         isCinemaRecording = parts.contains { $0.has(Self.cinema) }
         is3D = parts.contains { $0.has(Self.threeD) }
         isSample = parts.contains { $0.has(["sample"]) }
@@ -62,6 +65,50 @@ public struct Release: Sendable, Equatable {
         size = stream.size ?? Self.size(in: stream.details ?? "") ?? Self.size(in: stream.name)
         isReady = Self.isReady(stream.name)
         group = (stream.filename ?? details.first).flatMap(Self.group)
+    }
+
+    /// Short and the same for every add-on, such as "4K · Dolby 5.1 · 14 GB".
+    public var label: String {
+        let picture: String? =
+            switch resolution {
+            case .p4320: "8K"
+            case .p2160: "4K"
+            case .p1080: "1080p"
+            case .p720: "720p"
+            case .low: "Low quality"
+            case .unknown: nil
+            }
+        let facts = [picture, soundName, size.flatMap(Self.short)].compactMap { $0 }
+        return facts.isEmpty ? "Unknown version" : facts.joined(separator: " · ")
+    }
+
+    /// What else is good to know before choosing it.
+    public var about: String? {
+        let names = languages + flags.subtracting(languages).sorted { $0.name < $1.name }
+        let facts = [
+            isReady == false ? "Not ready yet" : nil, isCinemaRecording ? "Cinema recording" : nil, is3D ? "3D" : nil,
+            isSample ? "Sample" : nil, names.isEmpty ? nil : names.prefix(3).map(\.name).joined(separator: ", "),
+            names.isEmpty && hasManyLanguages ? "More languages" : nil,
+        ].compactMap { $0 }
+        return facts.isEmpty ? nil : facts.joined(separator: " · ")
+    }
+
+    private static func short(_ bytes: Double) -> String? {
+        guard bytes.isFinite, bytes > 0, bytes < 1e15 else { return nil }
+        let gigabytes = bytes / 1_073_741_824
+        if gigabytes >= 9.95 { return "\(Int(gigabytes.rounded())) GB" }
+        if gigabytes < 0.95 { return "\(max(Int((bytes / 1_048_576).rounded()), 1)) MB" }
+        let tenths = Int((gigabytes * 10).rounded())
+        return tenths % 10 == 0 ? "\(tenths / 10) GB" : "\(tenths / 10).\(tenths % 10) GB"
+    }
+
+    private static func soundName(_ parts: [Words], isSeven: Bool, isStereo: Bool) -> String? {
+        let brand =
+            parts.contains(where: \.isAtmos)
+            ? "Dolby Atmos" : parts.contains(where: \.isDolby) ? "Dolby" : parts.contains(where: \.isDTS) ? "DTS" : nil
+        let channels = isSeven ? "7.1" : parts.contains(where: \.isFive) ? "5.1" : isStereo ? "Stereo" : nil
+        let facts = [brand, channels].compactMap { $0 }
+        return facts.isEmpty ? nil : facts.joined(separator: " ")
     }
 
     private static let stereo: Set = ["stereo", "mono", "mp3", "aac", "2ch"]
@@ -199,6 +246,18 @@ struct Words {
 
     var isSeven: Bool { channels("7") || has(["ddp71", "dd71", "8ch"]) }
     var isFive: Bool { channels("5") || has(["ddp51", "dd51", "aac51", "6ch"]) }
+    var isAtmos: Bool { has(["atmos", "atmo", "ddpa", "ddpa5"]) }
+    /// Also "ddp5", from "DDP5.1".
+    var isDolby: Bool { isMade(["dd", "ddp", "ddpa", "dda", "ac3", "eac3", "truehd"]) }
+    var isDTS: Bool { isMade(["dts", "dtsx", "dtshd"]) }
+    private func isMade(_ codecs: Set<String>) -> Bool {
+        telling.contains { word in
+            codecs.contains(word)
+                || ["5", "7", "2", "1", "51", "71", "20"].contains { end in
+                    word.hasSuffix(end) && codecs.contains(String(word.dropLast(end.count)))
+                }
+        }
+    }
     var isUsuallySeven: Bool {
         has(["truehd", "dtsx"]) || zip(telling, telling.dropFirst()).contains { $0 == ("dts", "x") }
     }

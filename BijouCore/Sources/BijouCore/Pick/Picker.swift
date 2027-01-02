@@ -4,6 +4,8 @@ import Foundation
 public struct Pick: Sendable, Equatable {
     public let stream: MediaStream
     public let note: String?
+    /// Why Bijou picked it, in one line.
+    public var why = ""
 }
 
 /// Puts the versions of one film or episode in the order to try them.
@@ -96,7 +98,19 @@ public struct Picker: Sendable {
             } else if settings.speakers == .surround || settings.speakers == .atmos, release.sound < .surround {
                 release.sound == .stereo ? "No 5.1 version" : "Maybe not 5.1"
             } else { nil }
-        return (key, Pick(stream: stream, note: note))
+        let why =
+            if let note {
+                note
+            } else if familiar == 0 {
+                "You watched this one before"
+            } else if isSame {
+                "Like the one you watched before"
+            } else if speed != nil, need != nil {
+                "Fits your TV, speakers and connection"
+            } else {
+                "Fits your TV and speakers"
+            }
+        return (key, Pick(stream: stream, note: note, why: why))
     }
 
     private func soundRank(_ release: Release) -> Double {
