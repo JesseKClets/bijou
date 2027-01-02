@@ -23,6 +23,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/stream/"):
             streams = [{"name": f"Test\n{clip.stem}", "title": f"{clip.name}\n{clip.stat().st_size // 1024} KB",
                         "url": f"http://localhost:{PORT}/{clip.name}"} for clip in sorted(CLIPS.glob("*.mkv"))]
+            # Bijou must skip the first three, and go on after the fourth.
+            streams += [{"name": name, "title": title, "url": f"http://localhost:{PORT}/missing/{n}.mkv"}
+                        for n, (name, title) in enumerate([("[TB download] Test", "Home.Alone.1990.2160p.DDP5.1.mkv"),
+                                                           ("[TB+] Test", "Home.Alone.1990.2160p.HDCAM.mkv"),
+                                                           ("[TB+] Test", "Home.Alone.1990.ITALIAN.2160p.mkv"),
+                                                           ("[TB+] Test", "Home.Alone.1990.2160p.DTS.mkv")])]
             return self.answer(json.dumps({"streams": streams}).encode())
         if self.path.startswith("/subtitles/"):
             files = [{"id": str(n), "lang": lang, "url": f"http://localhost:{PORT}/captions/{n}", "subtitleFileName": name}

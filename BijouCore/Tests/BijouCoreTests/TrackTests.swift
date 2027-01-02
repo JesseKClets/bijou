@@ -18,6 +18,9 @@ private func fixture(_ name: String) throws -> Data {
 
 @Test(
     arguments: [
+        ("en", "Atmos", "Dolby 10 channels", "English · Dolby Atmos 10 channels"),
+        ("en", "Atmos", "Dolby", "English · Dolby Atmos"),
+        (nil, "HE", "5.1", "Hebrew · 5.1"), ("en", "HE-AAC", "5.1", "English · 5.1"),
         ("en", "ENG (dca)", "DTS 5.1", "English · DTS 5.1"), ("en", "ENG (pgssub)", nil, "English"),
         ("en", "ENG (mov_text)", nil, "English"), (nil, "Track 12 (subrip)", nil, "Unknown"),
         ("hi", "HI (aac)", "5.1", "Hindi · 5.1"), ("hi", "HI", "Stereo", "Hindi · Stereo"),
@@ -117,6 +120,18 @@ func trackNamesAreShort(language: String?, title: String?, sound: String?, name:
     #expect(found(.init(language: Language("fr")), tracks) == nil)
     #expect(found(.off, tracks) == nil)
     #expect(found(nil, tracks) == nil)
+}
+
+@Test func onlyAnotherSoundTrackIsAChoice() {
+    var watch = SoundWatch()
+    let early = watch.changed(to: 1)
+    watch.start(with: 1)
+    let later = [nil, 1, 2, nil, 2, 1].map { watch.changed(to: $0) }
+    watch.start(with: nil)
+    let unknown = watch.changed(to: 3)
+    let known = watch.changed(to: 4)
+    #expect(!early && !unknown && known)
+    #expect(later == [false, false, true, false, false, true])
 }
 
 @Test func choicesAreRememberedPerTitle() throws {

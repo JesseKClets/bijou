@@ -42,7 +42,10 @@ private struct ContinueCard: View {
             Caption(text: entry.playable.episode ?? entry.playable.name)
         }
         .buttonStyle(.borderless)
-        .contextMenu { Button("Remove", systemImage: "trash", role: .destructive, action: remove) }
+        .contextMenu {
+            OtherVersionsButton(playable: entry.playable)
+            Button("Remove", systemImage: "trash", role: .destructive, action: remove)
+        }
         .accessibilityLabel(entry.playable.name)
         .accessibilityValue("\(Int(entry.progress * 100)) percent watched")
     }

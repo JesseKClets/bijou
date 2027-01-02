@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
 # Pairs once and takes a screenshot of each screen, in the simulator $SIM with the app installed.
-# Usage: scripts/screenshots.sh <output folder> <clips folder>
+# Usage: scripts/screenshots.sh <output folder> <clips folder> [screens, such as "home tracks"]
 set -euo pipefail
 shots=$1 clips=$2
+# Nothing means all. A name that does not exist is an error, so a typo never looks like a passed check.
+wanted=" ${3:-} "
+all=" pairing $(grep -oE '^page [a-z]+' "$0" | cut -d' ' -f2 | tr '\n' ' ') "
+for name in $wanted; do
+  [[ $all == *" $name "* ]] || { echo "No screen called $name. There is:$all" >&2; exit 1; }
+done
+wants() { [[ -z ${wanted// /} || $wanted == *" $1 "* ]]; }
 app=io.github.jesseklets.bijou.tv
 addon=(-addon http://localhost:8099/manifest.json)
 mkdir -p "$shots"
@@ -15,6 +22,7 @@ running() { xcrun simctl spawn "$SIM" launchctl list | grep -qE "^[0-9]+.*$app";
 # start <log> <arguments>: starting over a running app sometimes leaves the home screen on top.
 start() {
   local log=$1; shift
+  [[ " $* " == *" -setupDone "* ]] || set -- -setupDone YES "$@"  # the setup would cover everything
   xcrun simctl terminate "$SIM" "$app" 2>/dev/null || true
   for _ in {1..40}; do running || break; sleep 0.25; done
   sleep 1  # the home screen notices a little later
@@ -37,9 +45,10 @@ still() {
     before=$now
   done
 }
-# page <name> <screen> <arguments>: one try more if that screen does not come up.
+# page <name> <screen> <still or shoot> <arguments>: a picture of it, at rest or while it plays. One try more if that screen does not come up.
 page() {
-  local name=$1 screen=$2 log; shift 2
+  local name=$1 screen=$2 picture=$3 log; shift 3
+  wants "$name" || return 0
   log="$shots/$name.txt"
   start "$log" "$@"
   if ! said "$log" "READY $screen" 25; then
@@ -49,38 +58,48 @@ page() {
     said "$log" "READY $screen" 25 || { echo "$name: FAILED" >&2; failed=1; return 0; }
   fi
   echo "$name: ready after ${SECONDS}s"
+  [[ $picture == still ]] || sleep 0.5  # lets the player draw
+  "$picture" "$shots/$name.png"
 }
 failed=0
 
 # One real pairing: read the address, and send a link like a phone does.
-start "$shots/pairing.txt" -tab settings -pair YES
-said "$shots/pairing.txt" PAIRING 40 || { echo "No pairing code" >&2; exit 1; }
-url=$(grep -oE 'PAIRING http[^[:space:]]+' "$shots/pairing.txt" | head -1 | cut -d' ' -f2)
-still "$shots/pairing.png"
-# expect <name> <status> <curl arguments>
-expect() {
-  local name=$1 wanted=$2 got; shift 2
-  got=$(curl -sS -m 10 -o "$shots/answer.html" -w '%{http_code}' "$@") || got=none
-  echo "$name: $got"
-  [[ $got == "$wanted" ]] || { echo "$name: expected $wanted" >&2; failed=1; }
+pairing() {
+  start "$shots/pairing.txt" -tab settings -pair YES
+  said "$shots/pairing.txt" PAIRING 40 || { echo "No pairing code" >&2; exit 1; }
+  url=$(grep -oE 'PAIRING http[^[:space:]]+' "$shots/pairing.txt" | head -1 | cut -d' ' -f2)
+  still "$shots/pairing.png"
+  # expect <name> <status> <curl arguments>
+  expect() {
+    local name=$1 wanted=$2 got; shift 2
+    got=$(curl -sS -m 10 -o "$shots/answer.html" -w '%{http_code}' "$@") || got=none
+    echo "$name: $got"
+    [[ $got == "$wanted" ]] || { echo "$name: expected $wanted" >&2; failed=1; }
+  }
+  expect page 200 "$url"
+  expect 'wrong code' 404 "${url%/*}/wrong"
+  expect 'bad link' 400 --data-urlencode 'link=hello' "$url"
+  expect 'good link' 200 --data-urlencode 'link=http://localhost:8099/manifest.json' "$url"
+  expect 'used again' 410 "$url"
+  still "$shots/confirm.png"
 }
-expect page 200 "$url"
-expect 'wrong code' 404 "${url%/*}/wrong"
-expect 'bad link' 400 --data-urlencode 'link=hello' "$url"
-expect 'good link' 200 --data-urlencode 'link=http://localhost:8099/manifest.json' "$url"
-expect 'used again' 410 "$url"
-still "$shots/confirm.png"
+if wants pairing; then pairing; fi
 
-page home home -tab home; still "$shots/home.png"
-page continue home -tab home -watched tt0099785; still "$shots/continue.png"
-page resume title -film tt0099785 -watched tt0099785; still "$shots/resume.png"
-page film title -film tt0099785; still "$shots/film.png"
-page series title -series tt0944947; still "$shots/series.png"
-page search search -tab search -search "home alone"; still "$shots/search.png"
-page streams streams -play tt0099785 "${addon[@]}"; still "$shots/streams.png"
-page player player -play tt0099785 "${addon[@]}" -autoplay YES; sleep 0.5; shoot "$shots/player.png"
-page subtitles subtitles -play tt0099785 "${addon[@]}" -autoplay YES -captions en; shoot "$shots/subtitles.png"
-page tracks tracks -play tt0099785 "${addon[@]}" -autoplay YES -tracklist YES; still "$shots/tracks.png"
+page home home still -tab home
+page continue home still -tab home -watched tt0099785
+page resume title still -film tt0099785 -watched tt0099785
+page film title still -film tt0099785
+page series title still -series tt0944947
+page streams streams still -play tt0099785 "${addon[@]}"
+page player player shoot -play tt0099785 "${addon[@]}" -autoplay YES
+page subtitles subtitles shoot -play tt0099785 "${addon[@]}" -autoplay YES -captions en
+page tracks tracks shoot -play tt0099785 "${addon[@]}" -autoplay YES -tracklist YES
+page search search still -tab search -search "home alone"
+page setup setup still -setupDone NO
+page choices choices still -tab settings -choices YES
+page pick player shoot -pick tt0099785 -length 30 "${addon[@]}"
+# Every clip is far too short for this film, so after three tries the list comes.
+page tries streams still -pick tt0099785 -length 6000 "${addon[@]}"
 
 cp ~/Library/Logs/DiagnosticReports/BijouTV*.ips "$shots/" 2>/dev/null && { echo "The app crashed" >&2; failed=1; }
 exit "$failed"

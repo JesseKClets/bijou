@@ -15,11 +15,18 @@ struct Video: Identifiable {
     var version = ""
     /// Where to look for subtitles.
     var addons: [AddonAddress] = []
+    /// A few words about the version, if it is not what the user asked for.
+    var note: String?
+    /// Bijou picked this one, so it goes on to the next if it does not play.
+    var isPick = false
 }
 
 /// Plays one video on the whole screen: in Apple's player, or in our own view if Apple's cannot show the picture.
 struct VideoScreen: View {
     let video: Video
+    /// Whether the real video plays. Called once.
+    var onResult: (Bool) -> Void = { _ in }
+    @State private var hasResult = false
     @StateObject private var player = Player(screen: .system)
     @State private var showsSound = false
     @State private var shownSound: String?
@@ -31,7 +38,9 @@ struct VideoScreen: View {
     var body: some View {
         ZStack {
             Color.black
-            if player.status == .failed {
+            if video.isPick, !hasResult, player.status == .failed {
+                ProgressView()
+            } else if player.status == .failed {
                 ContentUnavailableView {
                     Label("Can't play this stream", systemImage: "exclamationmark.triangle")
                 } description: {
@@ -47,14 +56,17 @@ struct VideoScreen: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            if showsSound, let sound = player.sound {
-                Text(sound)
-                    .font(.caption)
-                    .padding(.horizontal, 20).padding(.vertical, 10)
-                    .background(.regularMaterial, in: .capsule)
-                    .padding(60)
-                    .transition(.opacity)
-                    .allowsHitTesting(false)
+            if showsSound {
+                VStack(alignment: .trailing, spacing: 4) {
+                    if let sound = player.sound { Text(sound) }
+                    if let note = video.note { Text(note).foregroundStyle(.secondary) }
+                }
+                .font(.caption)
+                .padding(.horizontal, 20).padding(.vertical, 10)
+                .background(.regularMaterial, in: .rect(cornerRadius: 24))
+                .padding(60)
+                .transition(.opacity)
+                .allowsHitTesting(false)
             }
         }
         .ignoresSafeArea()
@@ -71,6 +83,7 @@ struct VideoScreen: View {
             let languages = Locale.preferredLanguages.compactMap { Language($0) }
             player.add(SubtitleGroup.groups(files, for: video.version, preferring: languages))
         }
+        .task { await watchStart() }
         .onChange(of: player.choice) { _, choice in
             if let playable = video.playable { memory.remember(choice, for: playable.title.id) }
         }
@@ -84,19 +97,20 @@ struct VideoScreen: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { remember() }
         }
-        .task(id: player.status == .playing ? player.sound : nil) {
+        .task(id: player.status == .playing ? player.sound ?? "" : nil) {
             // Once, and not again after every pause.
-            guard player.status == .playing, player.sound != shownSound else {
+            guard player.status == .playing, (player.sound ?? "") != shownSound else {
                 return withAnimation { showsSound = false }
             }
-            shownSound = player.sound
-            withAnimation { showsSound = player.sound != nil }
+            shownSound = player.sound ?? ""
+            withAnimation { showsSound = player.sound != nil || video.note != nil }
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled else { return }
             withAnimation { showsSound = false }
         }
         .onChange(of: player.status) { _, status in
-            guard status == .ended else { return }
+            // A clip that ends at once is for `watchStart`, which goes on to the next version.
+            guard status == .ended, hasResult || !video.isPick else { return }
             remember(ended: true)
             dismiss()
         }
@@ -105,6 +119,38 @@ struct VideoScreen: View {
             player.stop()
         }
         .saysReady("player", showsSound)
+    }
+
+    /// Waits until it is clear whether the real video plays.
+    private func watchStart() async {
+        guard let playable = video.playable else { return }
+        let length = playable.length ?? watched.history.entries.first { $0.id == playable.id }?.duration
+        let step = 0.2
+        var loading = 0.0
+        var playing = 0.0
+        while !Task.isCancelled {
+            switch player.status {
+            case .failed: return finish(false)
+            case .loading:
+                // Not while the user is in another app.
+                if scenePhase == .active { loading += step }
+                if video.isPick, loading > 30 { return finish(false) }
+            case .playing, .paused, .ended:
+                if player.duration > 0 {
+                    return finish(!Tries.isWaitingClip(player.duration, length: length))
+                }
+                if player.status == .ended { return finish(false) }
+                // Some servers never say how long it is.
+                playing += step
+                if playing > 5 { return finish(true) }
+            }
+            try? await Task.sleep(for: .seconds(step))
+        }
+    }
+
+    private func finish(_ plays: Bool) {
+        if plays || !video.isPick { hasResult = true } else { player.stop() }
+        onResult(plays)
     }
 
     private func remember(ended: Bool = false) {

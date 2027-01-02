@@ -10,6 +10,8 @@ public struct TitleDetails: Sendable, Equatable {
     public let description: String?
     public let background: URL?
     public let poster: URL?
+    /// Of the film or a usual episode, in seconds.
+    public let length: Double?
     /// Empty for a film. Specials come last.
     public let seasons: [Season]
 
@@ -52,17 +54,25 @@ public struct Playable: Sendable, Hashable, Codable {
     public let title: Title
     /// Nothing for a film.
     public let episode: String?
+    /// In seconds, if known.
+    public var length: Double?
+    /// What the episode is called.
+    public var episodeName: String?
 
     public var kind: TitleKind { title.kind }
     public var name: String { [title.name, episode].compactMap { $0 }.joined(separator: ", ") }
 
-    public init(film: Title) {
+    public init(film: Title, length: Double? = nil) {
+        self.length = length
         id = film.id
         title = film
         episode = nil
     }
 
-    public init(_ episode: Episode, of series: Title) {
+    public init(_ episode: Episode, of series: Title, length: Double? = nil) {
+        // Specials can be much shorter than the series says.
+        self.length = episode.season == 0 ? nil : length
+        episodeName = episode.name
         id = episode.id
         title = series
         self.episode = "\(episode.season == 0 ? "Special" : "Season \(episode.season), Episode") \(episode.number)"
@@ -87,6 +97,8 @@ extension TitleDetails: Decodable {
         background = text(.background).flatMap(URL.init(web:))
         poster = text(.poster).flatMap(Title.posterURL)
 
+        length = text(.runtime).flatMap(Self.seconds)
+
         let genres =
             (fields.lenient(LenientList<String>.self, .genres) ?? fields.lenient(LenientList<String>.self, .genre))?
             .items ?? []
@@ -104,6 +116,17 @@ extension TitleDetails: Decodable {
             : Dictionary(grouping: episodes, by: \.season)
                 .map { Season(number: $0, episodes: $1.sorted { $0.number < $1.number }) }
                 .sorted { ($0.number == 0 ? .max : $0.number) < ($1.number == 0 ? .max : $1.number) }
+    }
+}
+
+extension TitleDetails {
+    /// "103 min", "1h 43min" or "103".
+    static func seconds(_ text: String) -> Double? {
+        let text = text.lowercased()
+        let hours = text.firstMatch(of: #/(\d{1,2})\s*h/#).flatMap { Double($0.1) } ?? 0
+        let minutes = text.firstMatch(of: #/(\d{1,4})\s*(?:m|$)/#).flatMap { Double($0.1) } ?? 0
+        let all = hours * 3600 + minutes * 60
+        return all > 0 ? all : nil
     }
 }
 

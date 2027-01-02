@@ -13,6 +13,9 @@ public struct Language: Sendable, Hashable {
         code = Self.old[short] ?? Locale.LanguageCode(short).identifier(.alpha2) ?? short
     }
 
+    /// For codes in Bijou itself.
+    init(known code: String) { self.code = code }
+
     public var name: String { Locale(identifier: "en").localizedString(forLanguageCode: code) ?? code.uppercased() }
 
     /// In the language itself, such as "Nederlands".
