@@ -178,12 +178,12 @@ Build one part at a time. Each ends in a release, and then **stop until Jesse ha
 2. Title page, with seasons and episodes
 3. Stream list and player: play, pause, seek, back. Repeat the sound test here, because `AVPlayerViewController` starts the sound differently than the sound test.
 4. Resume and continue watching
-5. Search
+5. Search: films and series in one place, results while typing, from every add-on that supports it. Apple's own search screen, so dictation and the iPhone keyboard work.
 
 **Done when** Jesse can go from a fresh install to watching an episode without help, close the app, and resume at the right spot.
 
 ### M4: Make it feel great
-- Subtitles (choice) and audio track choice, remembered per series. Bijou's own menus in Apple's player bar and its own subtitle view, so the way a film is loaded, and with it the sound, stays the same. Moved ahead of search, as v0.0.9.
+- Subtitles (choice) and audio track choice, remembered per series. One button in Apple's player bar, "Subtitles and Audio", with short names, next to Apple's own sound button, and its own subtitle view, so the way a film is loaded, and with it the sound, stays the same. Moved ahead of search, as v0.0.9.
 - Subtitle delay. The size follows the Apple TV's own subtitle settings.
 - **Best pick:** one button that plays the best stream by his rules: 5.1 first, a size limit, preferred language and resolution. The full list stays one click away.
 - Next episode, smooth scrubbing with the remote, readable error messages with a retry

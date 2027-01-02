@@ -2,38 +2,41 @@ import BijouCore
 import SwiftUI
 import UIKit
 
-/// The buttons for subtitles and sound in the bar of Apple's player.
+/// One button in the bar of Apple's player. Apple's own sound button stays next to it.
 @MainActor
 enum TrackMenus {
     static func items(_ tracks: Tracks, player: Player) -> [UIMenuElement] {
-        var menus: [UIMenu] = []
+        var choices: [UIMenuElement] = []
         if tracks.hasSubtitles {
             func action(_ title: String, _ subtitle: Tracks.Subtitle) -> UIAction {
                 UIAction(title: title, state: tracks.subtitle == subtitle ? .on : .off) { [weak player] _ in
                     player?.choose(subtitle)
                 }
             }
-            let files = tracks.groups.map { group in
+            choices.append(action("Off", .off))
+            choices += MediaTrack.named(tracks.subtitles).map { action($0.name, .track($0.item.id)) }
+            choices += tracks.groups.map { group in
                 UIMenu(
                     title: group.language.name,
-                    children: group.files.enumerated().map { action($1.name(number: $0 + 1), .file($1)) })
+                    children: SubtitleFile.named(group.files).map { action($0.name, .file($0.item)) })
             }
-            menus.append(
-                UIMenu(
-                    title: "Subtitles", image: UIImage(systemName: "captions.bubble"),
-                    children: [action("Off", .off)] + tracks.subtitles.map { action($0.label, .track($0.id)) } + files))
         }
         if tracks.sounds.count > 1 {
-            menus.append(
+            let sounds = MediaTrack.named(tracks.sounds)
+            let current = sounds.first { $0.item.id == tracks.sound }?.name
+            choices.append(
                 UIMenu(
-                    title: "Audio", image: UIImage(systemName: "waveform"),
-                    children: tracks.sounds.map { track in
-                        UIAction(title: track.label, state: tracks.sound == track.id ? .on : .off) { [weak player] _ in
-                            player?.choose(sound: track)
+                    title: current.map { "Audio: \($0)" } ?? "Audio",
+                    children: sounds.map { sound in
+                        UIAction(title: sound.name, state: tracks.sound == sound.item.id ? .on : .off) {
+                            [weak player] _ in player?.choose(sound: sound.item)
                         }
                     }))
         }
-        return menus
+        guard !choices.isEmpty else { return [] }
+        return [
+            UIMenu(title: "Subtitles and Audio", image: UIImage(systemName: "captions.bubble"), children: choices)
+        ]
     }
 }
 
@@ -45,25 +48,25 @@ struct TrackList: View {
     var body: some View {
         let tracks = player.tracks
         List {
-            if tracks.sounds.count > 1 {
-                Section("Audio") {
-                    ForEach(tracks.sounds) { track in
-                        row(track.label, isOn: tracks.sound == track.id) { player.choose(sound: track) }
-                    }
-                }
-            }
             Section("Subtitles") {
                 row("Off", isOn: tracks.subtitle == .off) { player.choose(.off) }
-                ForEach(tracks.subtitles) { track in
-                    row(track.label, isOn: tracks.subtitle == .track(track.id)) { player.choose(.track(track.id)) }
+                ForEach(MediaTrack.named(tracks.subtitles), id: \.item.id) { track in
+                    row(track.name, isOn: tracks.subtitle == .track(track.item.id)) {
+                        player.choose(.track(track.item.id))
+                    }
                 }
             }
             ForEach(tracks.groups) { group in
                 Section(group.language.name) {
-                    ForEach(Array(group.files.enumerated()), id: \.element.id) { index, file in
-                        row(file.name(number: index + 1), isOn: tracks.subtitle == .file(file)) {
-                            player.choose(.file(file))
-                        }
+                    ForEach(SubtitleFile.named(group.files), id: \.item.id) { file in
+                        row(file.name, isOn: tracks.subtitle == .file(file.item)) { player.choose(.file(file.item)) }
+                    }
+                }
+            }
+            if tracks.sounds.count > 1 {
+                Section("Audio") {
+                    ForEach(MediaTrack.named(tracks.sounds), id: \.item.id) { track in
+                        row(track.name, isOn: tracks.sound == track.item.id) { player.choose(sound: track.item) }
                     }
                 }
             }
@@ -84,8 +87,4 @@ struct TrackList: View {
         }
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
-}
-
-extension SubtitleFile {
-    fileprivate func name(number: Int) -> String { release ?? "Subtitles \(number)" }
 }

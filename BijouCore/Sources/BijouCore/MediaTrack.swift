@@ -16,32 +16,17 @@ public struct MediaTrack: Sendable, Hashable, Identifiable {
         id: Int, language: Language?, title: String? = nil, sound: String? = nil, isForced: Bool = false,
         isHearingImpaired: Bool = false, isCommentary: Bool = false
     ) {
+        // The engine makes up "ENG (aac)" or "Track 3 (dca)" for a track without a title.
+        let title = title.flatMap { $0.wholeMatch(of: #/(\w{2,3}|Track \d+) \([a-z0-9_]+\)/#) == nil ? $0 : nil }
+        // Files often only say these in the title.
+        let marks = Marks(title, language: language, isSound: sound != nil)
         self.id = id
         self.language = language
         self.title = title
         self.sound = sound
-        self.isForced = isForced
-        self.isHearingImpaired = isHearingImpaired
-        self.isCommentary = isCommentary
-    }
-
-    /// What a menu shows, such as "English · Dolby 5.1" or "Dutch · Forced".
-    public var label: String {
-        let title = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        // "English (Forced)" says it all.
-        let titleSaysIt = language.map { title.range(of: $0.name, options: .caseInsensitive) != nil } ?? !title.isEmpty
-        var parts = [titleSaysIt ? title : language?.name ?? "Unknown"]
-        func add(_ part: String) {
-            let isSaid = parts.contains { $0.range(of: part, options: .caseInsensitive) != nil }
-            if !part.isEmpty, !isSaid { parts.append(part) }
-        }
-        // A title is often just the language again.
-        if Language(title) != language || title.count > 3 { add(title) }
-        add(sound ?? "")
-        if isForced { add("Forced") }
-        if isHearingImpaired { add("SDH") }
-        if isCommentary { add("Commentary") }
-        return parts.joined(separator: " · ")
+        self.isForced = isForced || marks.isForced
+        self.isHearingImpaired = isHearingImpaired || marks.isHearingImpaired
+        self.isCommentary = isCommentary || marks.isCommentary
     }
 }
 

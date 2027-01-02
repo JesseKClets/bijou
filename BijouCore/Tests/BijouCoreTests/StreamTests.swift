@@ -25,7 +25,7 @@ func aBrokenStreamAnswerIsAnError(json: String) {
 
 @Test(arguments: [
     ("ac3", 6, "Dolby 5.1"), ("eac3", 8, "Dolby 7.1"), ("truehd", 8, "Dolby TrueHD 7.1"), ("dts", 6, "DTS 5.1"),
-    ("aac", 2, "AAC Stereo"), ("pcm_s16le", 1, "PCM Mono"), ("wmav2", 6, "5.1"), ("wmav2", 0, ""),
+    ("aac", 2, "Stereo"), ("aac", 6, "5.1"), ("pcm_s16le", 1, "Mono"), ("wmav2", 6, "5.1"), ("wmav2", 0, ""),
 ])
 func soundFormatsHaveShortNames(codec: String, channels: Int, label: String) {
     #expect(SoundFormat.label(codec: codec, channels: channels) == label)

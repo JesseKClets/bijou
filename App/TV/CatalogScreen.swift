@@ -72,7 +72,7 @@ struct CatalogScreen: View {
     }
 }
 
-private struct PosterRow: View {
+struct PosterRow: View {
     let title: String
     let titles: [Title]?
 
