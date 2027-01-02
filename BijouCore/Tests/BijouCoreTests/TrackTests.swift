@@ -126,7 +126,8 @@ func trackNamesAreShort(language: String?, title: String?, sound: String?, name:
     let later = [nil, 1, 2, nil, 2, 1].map { watch.changed(to: $0) }
     watch.start(with: nil)
     let unknown = watch.changed(to: 3)
-    #expect(!early && !unknown)
+    let known = watch.changed(to: 4)
+    #expect(!early && !unknown && known)
     #expect(later == [false, false, true, false, false, true])
 }
 
