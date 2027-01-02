@@ -20,7 +20,7 @@ public struct CatalogRow: Sendable, Equatable, Identifiable {
     ) -> [CatalogRow] {
         let rows = addon.catalogs.compactMap { catalog -> CatalogRow? in
             guard let kind = TitleKind(rawValue: catalog.type), place.shows(kind),
-                let extra = catalog.requiredExtra,
+                let extra = catalog.requiredExtra(),
                 let url = address.request("catalog", type: catalog.type, id: catalog.id, extra: extra)
             else { return nil }
             let name = catalog.name ?? addon.name
@@ -42,11 +42,11 @@ extension CatalogRow.Place {
 }
 
 extension Catalog {
-    /// What this catalog insists on, using its first option.
+    /// What this catalog insists on, using its first option. `known` is filled in by someone else.
     /// Nothing if it needs something only the user can give, such as a search.
-    fileprivate var requiredExtra: [(name: String, value: String)]? {
+    func requiredExtra(except known: String? = nil) -> [(name: String, value: String)]? {
         var found: [(name: String, value: String)] = []
-        for extra in extras where extra.isRequired {
+        for extra in extras where extra.isRequired && extra.name != known {
             guard let first = extra.options.first else { return nil }
             found.append((extra.name, first))
         }

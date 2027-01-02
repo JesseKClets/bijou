@@ -15,11 +15,9 @@ struct RootScreen: View {
             CatalogScreen(place: .home, library: library).tabItem { Text("Home") }.tag(Tab.home)
             CatalogScreen(place: .films, library: library).tabItem { Text("Films") }.tag(Tab.films)
             CatalogScreen(place: .series, library: library).tabItem { Text("Series") }.tag(Tab.series)
-            ContentUnavailableView(
-                "Search", systemImage: "magnifyingglass", description: Text("Coming in a later version.")
-            )
-            .tabItem { Image(systemName: "magnifyingglass").accessibilityLabel("Search") }
-            .tag(Tab.search)
+            SearchScreen(library: library)
+                .tabItem { Image(systemName: "magnifyingglass").accessibilityLabel("Search") }
+                .tag(Tab.search)
             SettingsScreen(player: player, library: library).tabItem { Text("Settings") }.tag(Tab.settings)
         }
     }

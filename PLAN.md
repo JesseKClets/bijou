@@ -178,7 +178,7 @@ Build one part at a time. Each ends in a release, and then **stop until Jesse ha
 2. Title page, with seasons and episodes
 3. Stream list and player: play, pause, seek, back. Repeat the sound test here, because `AVPlayerViewController` starts the sound differently than the sound test.
 4. Resume and continue watching
-5. Search
+5. Search: films and series in one place, results while typing, from every add-on that supports it. Apple's own search screen, so dictation and the iPhone keyboard work.
 
 **Done when** Jesse can go from a fresh install to watching an episode without help, close the app, and resume at the right spot.
 
