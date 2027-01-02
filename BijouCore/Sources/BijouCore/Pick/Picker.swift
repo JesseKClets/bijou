@@ -44,6 +44,18 @@ public struct Picker: Sendable {
             .map(\.pick)
     }
 
+    /// For a film that keeps stopping to load. Nothing if there is no clearly smaller version.
+    public func smaller(than current: MediaStream, in lists: [[MediaStream]]) -> Pick? {
+        var picker = self
+        picker.before = .init()
+        let now = Release(current, title: title)
+        return picker.ranked(lists).first { pick in
+            let other = Release(pick.stream, title: title)
+            if let size = now.size, let smaller = other.size { return smaller <= size * 0.7 }
+            return now.resolution != .unknown && other.resolution != .unknown && other.resolution < now.resolution
+        }
+    }
+
     private func judge(_ stream: MediaStream, order: Int) -> (key: [Double], pick: Pick)? {
         let release = Release(stream, title: title, episode: episode)
         guard release.isReady != false, !release.isSample else { return nil }

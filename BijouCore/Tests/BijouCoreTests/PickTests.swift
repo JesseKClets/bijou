@@ -312,3 +312,39 @@ private func episode(_ number: Int) -> Playable {
 
 @Test(arguments: [("103 min", 6180), ("1h 43min", 6180), ("1 h", 3600), ("57", 3420), ("unknown", nil), ("", nil)])
 func runningTimesAreRead(text: String, seconds: Double?) { #expect(TitleDetails.seconds(text) == seconds) }
+
+// MARK: Speed
+
+@Test func aSmallerVersionIsClearlySmaller() {
+    let now = stream("Home.Alone.2160p 20 GB", id: 1), close = stream("Home.Alone.2160p 18 GB", id: 2)
+    let small = stream("Home.Alone.1080p 5 GB", id: 3)
+    #expect(picker().smaller(than: now, in: [[now, close, small]])?.stream.id == 3)
+    #expect(picker().smaller(than: now, in: [[now, close]]) == nil)
+    #expect(picker().smaller(than: stream("x 1080p"), in: [[stream("x 720p", id: 4)]])?.stream.id == 4)
+}
+
+@Test func speedIsTheBestStretch() {
+    var meter = SpeedMeter(span: 2)
+    for (time, bytes) in [(0, 0), (1, 1_000_000), (2, 3_000_000), (3, 5_000_000), (9, 5_000_000)] {
+        meter.add(bytes: Int64(bytes), at: Double(time))
+    }
+    #expect(meter.speed == 16_000_000)
+    meter.add(bytes: 10, at: 10)  // a new count
+    #expect(meter.speed == 16_000_000)
+    #expect(SpeedMeter(span: 1).speed == nil)
+}
+
+@Test func onlyWaitingLowersTheSavedSpeed() {
+    #expect(SpeedMeter.toSave(old: 50, measured: 20, hadToWait: false) == 50)
+    #expect(SpeedMeter.toSave(old: 50, measured: 20, hadToWait: true) == 20)
+    #expect(SpeedMeter.toSave(old: 50, measured: 80, hadToWait: false) == 80)
+    #expect(SpeedMeter.toSave(old: nil, measured: 20, hadToWait: false) == 20)
+    #expect(SpeedMeter.toSave(old: 50, measured: nil, hadToWait: true) == 50)
+}
+
+@Test func threeWaitsInFiveMinutesAreTooMany() {
+    var counter = WaitCounter()
+    counter.jump(at: 0)
+    #expect([5, 100, 200, 300].map { counter.wait(at: $0) } == [false, false, false, true])
+    #expect([1000, 1200, 1400, 1450].map { counter.wait(at: $0) } == [false, false, false, true])
+}
