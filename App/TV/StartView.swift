@@ -8,8 +8,8 @@ struct StartView: View {
 
     var body: some View {
         ZStack {
-            Color.black
-            WebImage(url: picture) { Color.clear }.opacity(0.3)
+            // On top of the black, so a picture with another shape does not make the screen larger.
+            Color.black.overlay { WebImage(url: picture) { Color.clear }.opacity(0.3) }.clipped()
             VStack(spacing: 32) {
                 Text(name).font(.title2).bold().multilineTextAlignment(.center).lineLimit(2)
                 MovingLine()

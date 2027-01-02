@@ -43,6 +43,8 @@ struct StreamScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var attempt = 0
     @State private var hasSelected = false
+    /// After that, it goes on where the user stopped, also after From the Start.
+    @State private var hasPlayed = false
     @FocusState private var focused: Row?
 
     private var addons: [Addon] {
@@ -142,8 +144,11 @@ struct StreamScreen: View {
     }
 
     private func list(_ sections: [StreamStore.Section]) -> some View {
-        // Only when everyone answered, so the top row does not change under the user's finger.
-        let best = store.isDone ? memory.picker(for: playable).ranked(store.lists).first : nil
+        // Only when everyone answered, so it does not change all the time. And not one that did not play.
+        let best =
+            store.isDone
+            ? memory.picker(for: playable).ranked(store.lists).first { !tries.hasTried($0.stream) } : nil
+        let first = best.map { Row(addon: nil, stream: $0.stream.id) } ?? firstRow(sections)
         return ScrollViewReader { scroll in
             List {
                 if let reason { Text(reason).font(.callout).foregroundStyle(.secondary) }
@@ -159,14 +164,15 @@ struct StreamScreen: View {
                     }
                 }
                 ForEach(sections) { section in
-                    Section(section.name) { rows(section, without: best?.stream.url) }
+                    if !isOnly(best, in: section) {
+                        Section(section.name) { rows(section, without: best?.stream.url) }
+                    }
                 }
             }
             .contentMargins(.vertical, 60, for: .scrollContent)
-            .onChange(of: store.isDone, initial: true) { _, isDone in
-                guard isDone, !hasSelected else { return }
-                let first = best.map { Row(addon: nil, stream: $0.stream.id) } ?? firstRow(sections)
-                guard let first else { return }
+            .onChange(of: first, initial: true) { _, first in
+                // The first answer gets the focus. What arrives later does not take it away.
+                guard let first, !hasSelected else { return }
                 hasSelected = true
                 Task {
                     // The row has to be there first.
@@ -178,14 +184,22 @@ struct StreamScreen: View {
         }
     }
 
+    /// Nothing until an add-on answers.
     private func firstRow(_ sections: [StreamStore.Section]) -> Row? {
-        sections.first.map { section in
-            if case .list(let list) = section.answer, let first = list.streams.first {
-                Row(addon: section.id, stream: first.id)
-            } else {
-                Row(addon: section.id)
+        for section in sections {
+            switch section.answer {
+            case .waiting: continue
+            case .failed: return Row(addon: section.id)
+            case .list(let list): return Row(addon: section.id, stream: list.streams.first?.id)
             }
         }
+        return nil
+    }
+
+    /// Nothing else is left for that add-on.
+    private func isOnly(_ best: Pick?, in section: StreamStore.Section) -> Bool {
+        guard let best, case .list(let list) = section.answer, !list.streams.isEmpty else { return false }
+        return list.streams.allSatisfy { $0.url == best.stream.url }
     }
 
     @ViewBuilder private func rows(_ section: StreamStore.Section, without best: URL?) -> some View {
@@ -237,7 +251,7 @@ struct StreamScreen: View {
         if store.sections != nil { found = store.lists }
         let video = Video(
             name: playable.name, url: stream.url, headers: stream.headers, playable: playable, version: stream.version,
-            addons: addons.map(\.address), note: note, isPick: isPick, start: start)
+            addons: addons.map(\.address), note: note, isPick: isPick, start: start ?? (hasPlayed ? nil : self.start))
         playing = Playing(video: video, stream: stream)
         isPlaying = true
     }
@@ -257,7 +271,7 @@ struct StreamScreen: View {
                     await measureOnce()
                     guard !Task.isCancelled, isPlaying || !isNext else { return }
                     if let pick = tries.next(memory.picker(for: playable).ranked(found)) {
-                        return play(pick.stream, note: pick.note, isPick: true, from: start)
+                        return play(pick.stream, note: pick.note, isPick: true)
                     }
                     if isDone || tries.isOver { return showList() }
                 }
@@ -305,6 +319,7 @@ struct StreamScreen: View {
         // A late answer of one that is gone already.
         guard isPlaying, playing?.video.id == video.id else { return }
         if plays {
+            hasPlayed = true
             memory.remember(stream, for: playable)
         } else if video.isPick {
             playing = nil

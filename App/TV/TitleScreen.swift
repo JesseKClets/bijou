@@ -158,6 +158,8 @@ private struct SeriesView: View {
     @State private var chosen: Int?
     /// Where the text stays when the focus is gone for a moment.
     @State private var selected: Episode?
+    /// The season that was scrolled to its episode already. Coming back is not a reason to do that again.
+    @State private var placed: Int?
     @FocusState private var focus: Focus?
 
     private var current: Episode? { watched.history.current(in: series, now: .now) }
@@ -191,7 +193,8 @@ private struct SeriesView: View {
     }
 
     @ViewBuilder private var heading: some View {
-        if let selected {
+        // At first the focus is not there yet.
+        if let selected = selected ?? (placed == nil ? current : nil) {
             Heading(name: selected.name, facts: facts(selected), description: selected.description, isSeries: true)
         } else {
             Heading(name: series.name, facts: series.facts, description: series.description, isSeries: true)
@@ -259,13 +262,14 @@ private struct SeriesView: View {
             .focusSection()
             .defaultFocus($focus, start.map { .episode($0.id) })
             .task {
-                guard let start else { return }
+                guard let start, placed != season.number else { return }
                 scroll.scrollTo(start.id, anchor: .center)
-                // Another season keeps the focus on its button.
-                guard chosen == nil else { return }
                 // Far away, the card has to be made first.
                 try? await Task.sleep(for: .milliseconds(50))
-                if selected == nil { focus = .episode(start.id) }
+                guard !Task.isCancelled else { return }
+                placed = season.number
+                // Picking another season keeps the focus on its button.
+                if chosen == nil { focus = .episode(start.id) }
             }
         }
         .id(season.number)
