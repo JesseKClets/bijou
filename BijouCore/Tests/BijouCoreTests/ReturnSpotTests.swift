@@ -14,6 +14,20 @@ import Testing
     #expect(spot.check(position: 0, isPlaying: true) == nil)
 }
 
+@Test(arguments: [false, true]) func pausedAtTheBeginningForTwentySeconds(looksRightAtFirst: Bool) throws {
+    var spot = try #require(ReturnSpot(600))
+    if looksRightAtFirst { #expect(spot.check(position: 600, isPlaying: false) == nil) }
+    for _ in 0..<200 { #expect(spot.check(position: 0, isPlaying: false) == nil) }
+    #expect(!spot.isDone)
+    #expect(spot.check(position: 0, isPlaying: true) == 600)
+}
+
+@Test func neverAtTheRightSpotGoesBackFromAnywhere() throws {
+    var spot = try #require(ReturnSpot(600))
+    for _ in 0..<200 { _ = spot.check(position: 300, isPlaying: false) }
+    #expect(spot.check(position: 300, isPlaying: true) == 600)
+}
+
 @Test func theJumpCanComeJustAfterTheStart() throws {
     var spot = try #require(ReturnSpot(600))
     #expect(spot.check(position: 600.2, isPlaying: true) == nil)
@@ -21,20 +35,24 @@ import Testing
 }
 
 @Test func theUserMayGoElsewhere() throws {
-    var back = try #require(ReturnSpot(600))
-    #expect(back.check(position: 590, isPlaying: true) == nil)
-    #expect(back.isDone)
+    var playing = try #require(ReturnSpot(600))
+    _ = playing.check(position: 600, isPlaying: true)
+    #expect(playing.check(position: 300, isPlaying: true) == nil)
+    #expect(playing.isDone)
 
-    var beginning = try #require(ReturnSpot(600))
-    for _ in 0..<10 { #expect(beginning.check(position: 0, isPlaying: false) == nil) }
-    #expect(beginning.isDone)
-    #expect(beginning.check(position: 0, isPlaying: true) == nil)
+    var paused = try #require(ReturnSpot(600))
+    _ = paused.check(position: 600, isPlaying: false)
+    for _ in 0..<10 { #expect(paused.check(position: 300, isPlaying: false) == nil) }
+    #expect(paused.isDone)
 }
 
-@Test func itWaitsHoweverLongTheFilmIsPaused() throws {
+@Test func onlyChecksInARowAreAChoice() throws {
     var spot = try #require(ReturnSpot(600))
-    for _ in 0..<1000 { #expect(spot.check(position: 600, isPlaying: false) == nil) }
-    #expect(spot.check(position: 0, isPlaying: true) == 600)
+    _ = spot.check(position: 600, isPlaying: false)
+    for _ in 0..<9 { _ = spot.check(position: 300, isPlaying: false) }
+    _ = spot.check(position: 600, isPlaying: false)
+    _ = spot.check(position: 300, isPlaying: false)
+    #expect(!spot.isDone)
 }
 
 @Test func itGivesUpAfterThreeTries() throws {
@@ -44,19 +62,20 @@ import Testing
     #expect(spot.isDone)
 }
 
+@Test func leavingAgainKeepsTheRightSpot() throws {
+    var spot = try #require(ReturnSpot(600))
+    #expect(spot.next(leavingAt: 0) == 600)
+    #expect(spot.next(leavingAt: 40) == 600)
+    _ = spot.check(position: 600, isPlaying: true)
+    #expect(spot.next(leavingAt: 602) == 602)
+    #expect(spot.next(leavingAt: 0) == 600)
+}
+
 @Test func nothingToKeep() throws {
     #expect(ReturnSpot(0) == nil)
     #expect(ReturnSpot(29) == nil)
     #expect(ReturnSpot(.nan) == nil)
     var spot = try #require(ReturnSpot(600))
     #expect(spot.check(position: .nan, isPlaying: true) == nil)
-    #expect(!spot.isDone)
-}
-
-@Test func onlyChecksInARowAreAChoice() throws {
-    var spot = try #require(ReturnSpot(600))
-    for _ in 0..<9 { _ = spot.check(position: 300, isPlaying: false) }
-    _ = spot.check(position: 600, isPlaying: true)
-    _ = spot.check(position: 300, isPlaying: false)
     #expect(!spot.isDone)
 }

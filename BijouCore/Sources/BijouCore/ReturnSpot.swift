@@ -5,11 +5,13 @@ public struct ReturnSpot: Sendable, Equatable {
     public let position: Double
     /// The film goes on from the right spot, or the user chose another one.
     public private(set) var isDone = false
+    /// The film was at the right spot since the return.
+    public private(set) var wasThere = false
     private var corrections = 0
     private var checksElsewhere = 0
 
-    /// So close to the beginning that it cannot be the right spot.
-    public static let beginning: Double = 5
+    /// Nobody chooses a spot this close to the beginning while paused, as far as we can tell: it is the bug.
+    static let beginning: Double = 5
     static let maxCorrections = 3
     /// This many checks in a row, paused somewhere else, is the user's choice.
     static let checksForChoice = 10
@@ -23,23 +25,28 @@ public struct ReturnSpot: Sendable, Equatable {
     /// Call this about ten times a second, once the film is back. Returns where to go, if it is in the wrong place.
     public mutating func check(position now: Double, isPlaying: Bool) -> Double? {
         guard !isDone, now.isFinite else { return nil }
-        if isPlaying { checksElsewhere = 0 }
-        if isPlaying, now < Self.beginning {
-            guard corrections < Self.maxCorrections else {
+        // A return can begin a few seconds early, where the video can be cut.
+        if now > position - 15, now < position + 3 {
+            wasThere = true
+            checksElsewhere = 0
+            return nil
+        }
+        let isLost = !wasThere || now < Self.beginning
+        if isPlaying {
+            guard isLost, corrections < Self.maxCorrections else {
                 isDone = true
                 return nil
             }
+            checksElsewhere = 0
             corrections += 1
             return position
         }
-        let isNear = abs(now - position) < 3
-        if isPlaying {
-            // A little past the spot, because the jump can come just after the start.
-            isDone = !isNear
-        } else {
-            checksElsewhere = isNear ? 0 : checksElsewhere + 1
-            isDone = checksElsewhere >= Self.checksForChoice
-        }
+        // The engine can report the right spot before Apple's player is there, so the beginning is never a choice.
+        checksElsewhere = isLost ? 0 : checksElsewhere + 1
+        isDone = checksElsewhere >= Self.checksForChoice
         return nil
     }
+
+    /// The spot to keep when the user leaves again before this is done.
+    public func next(leavingAt now: Double) -> Double { wasThere && now >= Self.beginning ? now : position }
 }
