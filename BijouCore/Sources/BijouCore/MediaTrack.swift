@@ -5,16 +5,18 @@ public struct MediaTrack: Sendable, Hashable, Identifiable {
     public let id: Int
     public let language: Language?
     public let title: String?
-    /// Such as "Dolby 5.1". Nothing for subtitles.
+    /// Such as "Dolby Digital 5.1". Nothing for subtitles.
     public let sound: String?
     /// Only the lines in another language, such as signs.
     public let isForced: Bool
     public let isHearingImpaired: Bool
     public let isCommentary: Bool
+    /// The file starts with this one.
+    public let isDefault: Bool
 
     public init(
         id: Int, language: Language?, title: String? = nil, sound: String? = nil, isForced: Bool = false,
-        isHearingImpaired: Bool = false, isCommentary: Bool = false
+        isHearingImpaired: Bool = false, isCommentary: Bool = false, isDefault: Bool = false
     ) {
         // The engine makes up "ENG (aac)" or "Track 3 (dca)" for a track without a title.
         let title = title.flatMap { $0.wholeMatch(of: #/(\w{2,3}|Track \d+) \([a-z0-9_]+\)/#) == nil ? $0 : nil }
@@ -27,6 +29,7 @@ public struct MediaTrack: Sendable, Hashable, Identifiable {
         self.isForced = isForced || marks.isForced
         self.isHearingImpaired = isHearingImpaired || marks.isHearingImpaired
         self.isCommentary = isCommentary || marks.isCommentary
+        self.isDefault = isDefault
     }
 }
 

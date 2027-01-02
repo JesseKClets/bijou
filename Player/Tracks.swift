@@ -26,7 +26,8 @@ extension MediaTrack {
     init(sound track: TrackInfo) {
         self.init(
             id: track.id, language: Language(track.language), title: track.name,
-            sound: SoundFormat.label(codec: track.codec, channels: track.channels), isCommentary: track.isCommentary)
+            sound: SoundFormat.label(codec: track.codec, channels: track.channels), isCommentary: track.isCommentary,
+            isDefault: track.isDefault)
     }
 
     init(subtitle track: TrackInfo) {

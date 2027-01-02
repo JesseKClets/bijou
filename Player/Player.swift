@@ -281,6 +281,24 @@ final class Player: ObservableObject {
         engine.stop()
     }
 
+    /// What the picture in the file is, such as "HEVC" and "4K HDR".
+    var pictureFacts: [String] {
+        let size = PictureFormat.size(width: Int(engine.sourceVideoWidth), height: Int(engine.sourceVideoHeight))
+        let range: String? =
+            switch engine.sourceVideoFormat {
+            case .sdr: nil
+            case .hdr10: "HDR"
+            case .hdr10Plus: "HDR10+"
+            case .dolbyVision: "Dolby Vision"
+            case .hlg: "HLG"
+            }
+        let picture = [size, range].compactMap { $0 }.joined(separator: " ")
+        return [
+            engine.sourceVideoCodecName.map(PictureFormat.codec), picture.isEmpty ? nil : picture,
+            engine.sourceVideoFrameRate.flatMap(PictureFormat.frames),
+        ].compactMap { $0 }
+    }
+
     /// What the engine and tvOS say about the current sound.
     func facts() -> [Fact] {
         let track = engine.audioTracks.first { $0.id == engine.activeAudioTrackIndex } ?? engine.audioTracks.first

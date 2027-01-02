@@ -27,7 +27,7 @@ struct StreamScreen: View {
     @State private var playing: Playing?
     @State private var tries = Tries()
     /// The best one that plays, but in another language. For when there is nothing else, as with a Korean film.
-    @State private var spare: (pick: Pick, language: Language)?
+    @State private var spare: (stream: MediaStream, language: Language)?
     @State private var accepts: Set<Language> = []
     @State private var trying: Task<Void, Never>?
     @State private var loading: Task<Void, Never>?
@@ -184,7 +184,8 @@ struct StreamScreen: View {
         let video = Video(
             name: playable.name, url: stream.url, headers: stream.headers, playable: playable, version: stream.version,
             about: [stream.name, stream.details, stream.filename].compactMap { $0 },
-            addons: addons.map(\.address), note: note, isPick: isPick,
+            size: Release(stream, title: playable.title.name).size, addons: addons.map(\.address),
+            catalogs: library.addresses, note: note, isPick: isPick,
             accepts: accepts.union([memory.language(for: playable)].compactMap { $0 }))
         playing = Playing(video: video, stream: stream)
         isPlaying = true
@@ -216,9 +217,9 @@ struct StreamScreen: View {
     }
 
     private func playSpare() {
-        guard let (pick, language) = spare, !accepts.contains(language) else { return showList() }
+        guard let (stream, language) = spare, !accepts.contains(language) else { return showList() }
         accepts.insert(language)
-        play(pick.stream, note: "Only found in \(language.name)", isPick: true)
+        play(stream, note: "Only found in \(language.name)", isPick: true)
     }
 
     private func showList() {
@@ -235,7 +236,7 @@ struct StreamScreen: View {
         if plays {
             memory.remember(stream, for: playable, in: other)
         } else if video.isPick {
-            if let other, spare == nil { spare = (Pick(stream: stream, note: nil), other) }
+            if let other, spare == nil { spare = (stream, other) }
             playing = nil
             tryNext()
         }

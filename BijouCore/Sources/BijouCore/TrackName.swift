@@ -39,20 +39,23 @@ struct Marks {
 }
 
 extension MediaTrack {
-    static let longest = 40
-    /// Leaves space for a number.
-    fileprivate static let room = longest - 5
+    static let longest = 56
+    /// Leaves space for a number and "(Default)".
+    fileprivate static let room = longest - 15
     private static let commentary = "Commentary"
 
     public static func named(_ tracks: [MediaTrack]) -> [Named<MediaTrack>] {
         let counts = Dictionary(grouping: tracks, by: \.label).mapValues(\.count)
         // Two DTS tracks are often DTS-HD and the normal one.
         return Named.list(
-            tracks.map { ($0, counts[$0.label, default: 1] > 1 ? $0.label(isExact: true) : $0.label) },
+            tracks.map {
+                let name = counts[$0.label, default: 1] > 1 ? $0.label(isExact: true) : $0.label
+                return ($0, $0.isDefault && tracks.count > 1 ? name + " (Default)" : name)
+            },
             numbersFirst: [commentary])
     }
 
-    /// What a menu shows, such as "English · Dolby 5.1" or "Dutch · Forced".
+    /// What a menu shows, such as "English - Dolby Digital 5.1" or "Dutch - Forced".
     public var label: String { label(isExact: false) }
 
     private func label(isExact: Bool) -> String {
@@ -79,8 +82,8 @@ extension MediaTrack {
         if let sound, !sound.isEmpty {
             let speakers = sound.split(separator: " ").last.map(String.init) ?? ""
             let title = (title ?? "").lowercased()
-            if isAtmos, sound.hasPrefix("Dolby") {
-                let speakers = sound.replacing(#/Dolby( TrueHD)? ?/#, with: "")
+            if isAtmos, sound.hasPrefix("Dolby") || sound.hasPrefix("TrueHD") {
+                let speakers = sound.replacing(#/(Dolby Digital Plus|Dolby Digital|Dolby|TrueHD) ?/#, with: "")
                 ends.append(speakers.isEmpty ? "Dolby Atmos" : "Dolby Atmos \(speakers)")
             } else if isExact, sound.hasPrefix("DTS"), title.contains(#/dts[-: ]?x\b/#) {
                 ends.append("DTS:X \(speakers)")
@@ -98,7 +101,7 @@ extension MediaTrack {
             if let short = rest.shortened(to: room) { parts.append(short) }
         }
         if parts.isEmpty { parts = ["Unknown"] }
-        return (parts + ends).joined(separator: " · ")
+        return (parts + ends).joined(separator: " - ")
     }
 
     private static func words(_ text: String) -> [String] {

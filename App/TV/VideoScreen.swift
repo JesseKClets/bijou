@@ -15,8 +15,12 @@ struct Video: Identifiable {
     var version = ""
     /// What the add-on says about it, as in the list of versions.
     var about: [String] = []
+    /// In bytes, if the add-on says it.
+    var size: Double?
     /// Where to look for subtitles.
     var addons: [AddonAddress] = []
+    /// Where to look for what the film is about.
+    var catalogs: [AddonAddress] = []
     /// A few words about the version, if it is not what the user asked for.
     var note: String?
     /// Bijou picked this one, so it goes on to the next if it does not play.
@@ -202,7 +206,7 @@ private struct SystemPlayer: UIViewControllerRepresentable {
             let version = UIHostingController(rootView: VersionInfo(player: player, video: video))
             version.title = "Version"
             version.view.backgroundColor = .clear
-            version.preferredContentSize = CGSize(width: 0, height: 320)
+            version.preferredContentSize = CGSize(width: 0, height: 350)
             controller.customInfoViewControllers = [version]
         }
         return controller
@@ -226,29 +230,6 @@ private struct SystemPlayer: UIViewControllerRepresentable {
     static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: Coordinator) {
         coordinator.links = []
         controller.player = nil
-    }
-}
-
-/// Which version this is, in the panel under the bar of Apple's player. Never the link.
-private struct VersionInfo: View {
-    @ObservedObject var player: Player
-    let video: Video
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(Self.lines(video, player.tracks), id: \.self) { Text($0).lineLimit(3) }
-        }
-        .font(.caption)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .accessibilityElement(children: .combine)
-    }
-
-    static func lines(_ video: Video, _ tracks: Tracks) -> [String] {
-        var lines: [String] = []
-        for line in video.about.flatMap({ $0.split(whereSeparator: \.isNewline) }).map(String.init)
-        where !lines.contains(line) { lines.append(line) }
-        let sounds = MediaTrack.named(tracks.sounds).map(\.name)
-        return lines + (sounds.isEmpty ? [] : ["Audio: " + sounds.joined(separator: " · ")])
     }
 }
 
@@ -290,9 +271,16 @@ private struct OwnPicture: View {
                 }
             }
             .sheet(isPresented: $showsTracks) {
-                TrackList(player: player, about: VersionInfo.lines(video, player.tracks))
+                TrackList(player: player, video: video)
             }
             #if DEBUG
+                // `-version YES` at launch shows the panel that Apple's player has, for screenshots.
+                .overlay(alignment: .top) {
+                    if UserDefaults.standard.bool(forKey: "version") {
+                        VersionInfo(player: player, video: video).frame(height: 350)
+                        .background(.regularMaterial, in: .rect(cornerRadius: 24)).padding(60)
+                    }
+                }
                 // `-tracklist YES` at launch opens the list, for screenshots.
                 .onChange(of: player.tracks.groups.isEmpty, initial: true) { _, isEmpty in
                     if !isEmpty, UserDefaults.standard.bool(forKey: "tracklist") { showsTracks = true }
