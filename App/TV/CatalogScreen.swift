@@ -21,6 +21,8 @@ struct CatalogScreen: View {
     @State private var isAtTop = true
     /// Of everything above the rows with posters.
     @State private var topHeight: CGFloat = 0
+    /// What the system keeps free for the bar.
+    @State private var inset: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(place: CatalogRow.Place, library: AddonLibrary) {
@@ -120,7 +122,8 @@ struct CatalogScreen: View {
                     // The bar would keep the focus.
                     .toolbar(UserDefaults.standard.bool(forKey: "scrolled") ? .hidden : .automatic, for: .tabBar)
                 #endif
-                .scrollTargetBehavior(PastTheTop(height: place == .home ? topHeight + Self.spacing : 0))
+                .scrollTargetBehavior(PastTheTop(height: place == .home ? topHeight + Self.spacing : 0, inset: inset))
+                .onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.top) { inset = $0 }
             }
             .background { if place == .home { HomePicture(shown: home.shown, isVisible: isAtTop) } }
             .plainBackground()
@@ -154,11 +157,15 @@ struct CatalogScreen: View {
 /// Home stops at the top or after it, and never halfway with a title cut off.
 private struct PastTheTop: ScrollTargetBehavior {
     let height: CGFloat
+    let inset: CGFloat
+    /// Between the edge of the screen and the title of the row. More would show the row above it.
+    private static let margin: CGFloat = 50
 
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
-        // A little is still the top.
-        guard target.rect.minY > height * 0.15, target.rect.minY < height else { return }
-        target.rect.origin.y = height
+        let end = height + max(inset - Self.margin, 0)
+        // A little is still the top. Just after the end, the title of the first row would be cut off.
+        guard height > 0, target.rect.minY > height * 0.15, target.rect.minY < end + 60 else { return }
+        target.rect.origin.y = end
     }
 }
 
