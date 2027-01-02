@@ -24,7 +24,7 @@ struct StreamScreen: View {
     @State private var store = StreamStore()
     @State private var isPlaying = false
     /// Nothing between two tries.
-    @State private var playing: (video: Video, stream: MediaStream)?
+    @State private var playing: Playing?
     @State private var tries = Tries()
     @State private var trying: Task<Void, Never>?
     @State private var loading: Task<Void, Never>?
@@ -83,14 +83,8 @@ struct StreamScreen: View {
             if picks, !showsList, playing == nil, trying == nil { tryNext() }
         }
         .fullScreenCover(isPresented: $isPlaying, onDismiss: closed) {
-            Group {
-                if let (video, stream) = playing {
-                    VideoScreen(video: video) { ended(video, stream, plays: $0) }.id(video.id)
-                } else {
-                    ProgressView().focusable()
-                }
-            }
-            .presentationBackground(.black)
+            PlayingScreen(playing: $playing, ended: ended)
+                .presentationBackground(.black)
         }
         .onDisappear {
             if !isPlaying {
@@ -187,7 +181,7 @@ struct StreamScreen: View {
         let video = Video(
             name: playable.name, url: stream.url, headers: stream.headers, playable: playable, version: stream.version,
             addons: addons.map(\.address), note: note, isPick: isPick)
-        playing = (video, stream)
+        playing = Playing(video: video, stream: stream)
         isPlaying = true
     }
 
@@ -221,7 +215,7 @@ struct StreamScreen: View {
         isPlaying = false
     }
 
-    private func ended(_ video: Video, _ stream: MediaStream, plays: Bool) {
+    private func ended(_ video: Video, _ stream: MediaStream, _ plays: Bool) {
         // A late answer of one that is gone already.
         guard isPlaying, playing?.video.id == video.id else { return }
         if plays {
@@ -237,5 +231,25 @@ struct StreamScreen: View {
         playing = nil
         // Back from a picked film goes to where Play was.
         if picks, !showsList { dismiss() }
+    }
+}
+
+private struct Playing {
+    let video: Video
+    let stream: MediaStream
+}
+
+/// The player, or nothing yet between two tries.
+/// A view of its own with a binding: a cover that reads the state directly can open with the old one.
+private struct PlayingScreen: View {
+    @Binding var playing: Playing?
+    let ended: (Video, MediaStream, Bool) -> Void
+
+    var body: some View {
+        if let playing {
+            VideoScreen(video: playing.video) { ended(playing.video, playing.stream, $0) }.id(playing.video.id)
+        } else {
+            ProgressView().focusable()
+        }
     }
 }
