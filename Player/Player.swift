@@ -315,6 +315,14 @@ final class Player: ObservableObject {
         }
     }
 
+    /// Before loading the same video once more.
+    func startAgain() {
+        stop()
+        isLoaded = false
+        hasSubtitles = false
+        status = .loading
+    }
+
     func stop() {
         returning?.cancel()
         spot = nil

@@ -40,6 +40,10 @@ struct VideoScreen: View {
     /// Our own view has no button for it, so it asks at the end.
     @State private var asksNext = false
     @State private var hasResult = false
+    /// Counts up when the user tries again.
+    @State private var attempt = 0
+    /// Where it stopped, if it was playing already.
+    @State private var failedAt: Double?
     @State private var offer: Pick?
     /// The picture is there. Loading after a jump does not count.
     @State private var hasStarted = false
@@ -55,8 +59,8 @@ struct VideoScreen: View {
     var body: some View {
         picture
             .ignoresSafeArea()
-            .task {
-                let start = video.start ?? video.playable.flatMap(watched.history.position)
+            .task(id: attempt) {
+                let start = failedAt ?? video.start ?? video.playable.flatMap(watched.history.position)
                 await player.play(
                     video.url, headers: video.headers, name: video.name, from: start,
                     choice: video.playable.map { memory.choice(for: $0.title.id) } ?? .init())
@@ -68,7 +72,7 @@ struct VideoScreen: View {
                 let languages = Locale.preferredLanguages.compactMap { Language($0) }
                 player.add(SubtitleGroup.groups(files, for: video.version, preferring: languages))
             }
-            .task { await watchStart() }
+            .task(id: attempt) { await watchStart() }
             .task(id: next == nil) {
                 while next != nil, !Task.isCancelled {
                     isAtEnd = WatchHistory.isAtEnd(player.position, of: player.duration)
@@ -125,6 +129,7 @@ struct VideoScreen: View {
                 player.stop()
             }
             .saysReady("player", showsSound)
+            .saysReady("error", player.status == .failed && (hasResult || !video.isPick))
     }
 
     private var picture: some View {
@@ -134,10 +139,11 @@ struct VideoScreen: View {
                 Color.black
             } else if player.status == .failed {
                 ContentUnavailableView {
-                    Label("Can't play this stream", systemImage: "exclamationmark.triangle")
+                    Label("Can't play this version", systemImage: "exclamationmark.triangle")
                 } description: {
-                    Text("Try another one.")
+                    Text("Check your internet connection and try again, or go back and choose another version.")
                 } actions: {
+                    Button("Try Again", action: tryAgain)
                     Button("Back") { dismiss() }
                 }
             } else if player.drawsOwnPicture {
@@ -205,6 +211,14 @@ struct VideoScreen: View {
         if offer != nil { actions.append(PlayerAction(title: "Play a Smaller Version") { playSmaller() }) }
         if isAtEnd, next != nil { actions.append(PlayerAction(title: "Next Episode") { onNext() }) }
         return actions
+    }
+
+    private func tryAgain() {
+        if player.position > 0 { failedAt = player.position }
+        hasResult = false
+        hasStarted = false
+        player.startAgain()
+        attempt += 1
     }
 
     private func playSmaller() {

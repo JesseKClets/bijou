@@ -84,7 +84,8 @@ struct StreamScreen: View {
                 if !picks, UserDefaults.standard.bool(forKey: "autoplay"), playing == nil,
                     case .list(let list) = store.sections?.first?.answer, let first = list.streams.first
                 {
-                    play(first)
+                    // `-broken YES` takes the last one, which does not exist on the test server.
+                    play(UserDefaults.standard.bool(forKey: "broken") ? list.streams.last ?? first : first)
                 }
             #endif
         }
