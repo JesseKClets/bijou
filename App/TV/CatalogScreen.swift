@@ -54,7 +54,8 @@ struct CatalogScreen: View {
             """#
         guard let series = try? TitleDetails(json: Data(json.utf8)), let episode = series.seasons.first?.episodes.first
         else { return nil }
-        return Playable(episode, of: series.title)
+        let length = UserDefaults.standard.double(forKey: "length")
+        return Playable(episode, of: series.title, length: length > 0 ? length : nil)
     }
 
     private static func test(_ id: String, length: Double? = nil) -> Playable {

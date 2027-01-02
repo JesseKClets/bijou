@@ -111,7 +111,13 @@ struct VideoScreen: View {
                 // A clip that ends at once is for `watchStart`, which goes on to the next version.
                 guard status == .ended, hasResult || !video.isPick else { return }
                 remember(ended: true)
-                if next != nil, player.drawsOwnPicture { asksNext = true } else { dismiss() }
+                guard next != nil, player.drawsOwnPicture else { return dismiss() }
+                offer = nil
+                Task {
+                    // Whatever was open needs a moment to close.
+                    try? await Task.sleep(for: .milliseconds(600))
+                    asksNext = true
+                }
             }
             .onDisappear {
                 if player.status != .ended { remember() }
@@ -357,9 +363,11 @@ private struct OwnPicture: View {
             .onAppear {
                 isFocused = true
             }
-            // No screen saver during a film, but a paused one may get it.
+            // No screen saver during a film, but a paused or finished one may get it.
             .onChange(of: player.status, initial: true) { _, status in
-                UIApplication.shared.isIdleTimerDisabled = status != .paused
+                UIApplication.shared.isIdleTimerDisabled = status != .paused && status != .ended
+                // The question about the next episode cannot open over it.
+                if status == .ended { showsTracks = false }
             }
             .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
             .onTapGesture { toggle() }
