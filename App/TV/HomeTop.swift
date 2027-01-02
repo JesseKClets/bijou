@@ -23,17 +23,14 @@ struct HomePicture: View {
                     if let shown, let image = shown.image {
                         Image(uiImage: image).resizable().scaledToFill()
                             .id(shown.title.id)
-                            .transition(.opacity)
+                            // The old one goes at once, so it is never behind the text of the new one.
+                            .transition(.asymmetric(insertion: .opacity, removal: .identity))
                     }
                 }
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.5), value: shown?.title.id)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: shown?.title.id)
             }
             .clipped()
-            LinearGradient(
-                colors: [.black.opacity(0.85), .clear], startPoint: .leading, endPoint: .init(x: 0.7, y: 0.5))
-            LinearGradient(
-                stops: [.init(color: .clear, location: 0.3), .init(color: .black.opacity(0.9), location: 0.85)],
-                startPoint: .top, endPoint: .bottom)
+            TextShade()
         }
         .opacity(isVisible ? 1 : 0)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.4), value: isVisible)
@@ -110,7 +107,10 @@ struct HomeTop: View {
             let now = [entry?.playable.episode, entry?.left].compactMap { $0 }
             Heading(
                 name: shown.title.name, facts: now.isEmpty ? shown.details?.facts ?? [] : now,
-                description: shown.details?.description, isSeries: true, lines: 2)
+                description: shown.details?.description, isSeries: true, lines: 2
+            )
+            // All of it changes at once.
+            .transaction { $0.animation = nil }
         }
     }
 

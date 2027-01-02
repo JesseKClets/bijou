@@ -46,6 +46,24 @@ public struct Picker: Sendable {
             .map(\.pick)
     }
 
+    /// The pick and a few others that are really different, because most versions look the same.
+    /// - Parameter picks: In the order of `ranked`.
+    public func highlights(of picks: [Pick], count: Int = 5) -> [Pick] {
+        var seen = Set<String>()
+        // Not lazy: that would ask twice, and then nothing is new.
+        let different = picks.filter { seen.insert(Release($0.stream, title: title).label).inserted }
+        return Array(different.prefix(count))
+    }
+
+    /// Everything from one add-on, what fits best first. What Bijou would never pick is at the end.
+    /// - Parameter picks: In the order of `ranked`.
+    public static func arranged(_ streams: [MediaStream], by picks: [Pick]) -> [MediaStream] {
+        let places = Dictionary(picks.enumerated().map { ($1.stream.url, $0) }, uniquingKeysWith: min)
+        return streams.enumerated()
+            .sorted { (places[$0.element.url] ?? .max, $0.offset) < (places[$1.element.url] ?? .max, $1.offset) }
+            .map(\.element)
+    }
+
     /// For a film that keeps stopping to load. Nothing if there is no clearly smaller version.
     public func smaller(than current: MediaStream, in lists: [[MediaStream]]) -> Pick? {
         var picker = self

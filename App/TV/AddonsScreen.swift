@@ -24,6 +24,7 @@ struct AddonsScreen: View {
                 Button("Add an Add-on") { isPairing = true }
             }
         }
+        .plainBackground()
         .navigationTitle("Add-ons")
         .fullScreenCover(isPresented: $isPairing) {
             // Without this, the list shines through.

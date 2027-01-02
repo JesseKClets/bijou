@@ -8,6 +8,8 @@ struct CatalogScreen: View {
         let attempt: Int
     }
 
+    private static let spacing: CGFloat = 40
+
     private let place: CatalogRow.Place
     private let library: AddonLibrary
     @Environment(WatchStore.self) private var watched
@@ -17,6 +19,8 @@ struct CatalogScreen: View {
     @State private var home = HomeStore()
     /// The focus is not in the rows with posters.
     @State private var isAtTop = true
+    /// Of everything above the rows with posters.
+    @State private var topHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(place: CatalogRow.Place, library: AddonLibrary) {
@@ -85,7 +89,7 @@ struct CatalogScreen: View {
         } else {
             ScrollViewReader { scroll in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 40) {
+                    LazyVStack(alignment: .leading, spacing: Self.spacing) {
                         if place == .home {
                             HomeTop(
                                 name: top.name, items: top.items, store: home, addons: library.addresses,
@@ -99,17 +103,33 @@ struct CatalogScreen: View {
                                 }
                             }
                             .id(HomeTop.id)
+                            .onGeometryChange(for: CGFloat.self, of: \.size.height) { topHeight = $0 }
                         } else if store.rows.isEmpty {
                             PosterRow(title: " ", titles: nil)
                         }
                         if store.rows.isEmpty { PosterRow(title: " ", titles: nil) }
-                        ForEach(rows) { PosterRow(title: $0.title, titles: $0.titles) { isAtTop = false } }
+                        ForEach(rows) { row in
+                            PosterRow(title: row.title, titles: row.titles, startsFocused: startsInRows(row)) {
+                                isAtTop = false
+                            }
+                        }
                     }
                 }
                 .scrollClipDisabled()
+                .scrollTargetBehavior(PastTheTop(height: place == .home ? topHeight + Self.spacing : 0))
             }
             .background { if place == .home { HomePicture(shown: home.shown, isVisible: isAtTop) } }
+            .plainBackground()
         }
+    }
+
+    /// `-scrolled YES` at launch selects the first poster, for screenshots.
+    private func startsInRows(_ row: CatalogStore.Row) -> Bool {
+        #if DEBUG
+            return UserDefaults.standard.bool(forKey: "scrolled") && row.id == rows.first?.id
+        #else
+            return false
+        #endif
     }
 
     /// What the user has not finished, or else the first row.
@@ -127,9 +147,22 @@ struct CatalogScreen: View {
     }
 }
 
+/// Home stops at the top or after it, and never halfway with a title cut off.
+private struct PastTheTop: ScrollTargetBehavior {
+    let height: CGFloat
+
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        // A little is still the top.
+        guard target.rect.minY > height * 0.15, target.rect.minY < height else { return }
+        target.rect.origin.y = height
+    }
+}
+
 struct PosterRow: View {
     let title: String
     let titles: [Title]?
+    /// Only for screenshots.
+    var startsFocused = false
     /// The focus came to this row.
     var onFocus: () -> Void = {}
     @FocusState private var focused: Title.ID?
@@ -154,5 +187,14 @@ struct PosterRow: View {
         }
         .focusSection()
         .onChange(of: focused) { _, id in if id != nil { onFocus() } }
+        #if DEBUG
+            .task {
+                guard startsFocused else { return }
+                try? await Task.sleep(for: .seconds(2))
+                focused = titles?.first?.id
+                try? await Task.sleep(for: .seconds(1))
+                print("READY scrolled")
+            }
+        #endif
     }
 }

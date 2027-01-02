@@ -9,6 +9,8 @@ struct SearchScreen: View {
         let attempt: Int
     }
 
+    private static let margin: CGFloat = 30
+
     let library: AddonLibrary
     @State private var store = SearchStore()
     /// `-search home` at launch fills this in, for screenshots.
@@ -19,6 +21,7 @@ struct SearchScreen: View {
     var body: some View {
         NavigationStack(path: $router.path) {
             content
+                .plainBackground()
                 .searchable(text: $text, prompt: "Films and series")
                 .autocorrectionDisabled()
                 .titleDestinations(library)
@@ -50,8 +53,16 @@ struct SearchScreen: View {
                     if !store.results.films.isEmpty { PosterRow(title: "Films", titles: store.results.films) }
                     if !store.results.series.isEmpty { PosterRow(title: "Series", titles: store.results.series) }
                 }
+                // Room for the selected poster, which is larger.
+                .padding(.horizontal, Self.margin).padding(.vertical, 20)
             }
-            .scrollClipDisabled()
+            #if DEBUG
+                // `-scrolled YES` at launch shows the end, for screenshots.
+                .defaultScrollAnchor(UserDefaults.standard.bool(forKey: "scrolled") ? .bottom : .top)
+            #endif
+            // Not under the top bar or over the keyboard.
+            .clipped()
+            .padding(.leading, -Self.margin)
         }
     }
 }
