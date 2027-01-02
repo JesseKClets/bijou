@@ -18,6 +18,9 @@ public struct Language: Sendable, Hashable {
 
     public var name: String { Locale(identifier: "en").localizedString(forLanguageCode: code) ?? code.uppercased() }
 
+    /// In the language itself, such as "Nederlands".
+    var ownName: String { Locale(identifier: code).localizedString(forLanguageCode: code) ?? name }
+
     /// Older codes that video files still use, and the ones subtitle sites made up.
     private static let old = [
         "alb": "sq", "arm": "hy", "baq": "eu", "bur": "my", "chi": "zh", "cze": "cs", "dut": "nl", "fre": "fr",

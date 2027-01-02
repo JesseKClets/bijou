@@ -38,8 +38,9 @@ public struct SearchResults: Sendable, Equatable {
 
     /// - Parameter answers: One per search, in the order of the add-ons.
     public init(_ answers: [[Title]] = []) {
-        var seen = Set<Title.ID>()
-        for title in answers.joined() where seen.insert(title.id).inserted {
+        // Some add-ons number films and series separately, so a film can have the id of a series.
+        var seen: [TitleKind: Set<Title.ID>] = [:]
+        for title in answers.joined() where seen[title.kind, default: []].insert(title.id).inserted {
             switch title.kind {
             case .film: if films.count < Self.limit { films.append(title) }
             case .series: if series.count < Self.limit { series.append(title) }

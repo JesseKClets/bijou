@@ -44,6 +44,7 @@ private let address = try! AddonAddress(pasted: "https://a.example/key/manifest.
     let results = SearchResults([[title("1"), title("2")], [title("s", .series)], [title("2"), title("3")]])
     #expect(results.films.map(\.id) == ["1", "2", "3"])
     #expect(results.series.map(\.id) == ["s"])
+    #expect(SearchResults([[title("1"), title("1", .series)]]).series.map(\.id) == ["1"])
     #expect(SearchResults([[], []]).isEmpty)
     #expect(SearchResults([(0..<100).map { title("\($0)") }]).films.count == SearchResults.limit)
 }
