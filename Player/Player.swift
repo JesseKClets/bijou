@@ -45,7 +45,7 @@ final class Player: ObservableObject {
 
     /// The video keeps stopping to load, so a smaller version would be better.
     @Published private(set) var keepsWaiting = false
-    private(set) var hadToWait = false
+    var hadToWait: Bool { waits.hadToWait }
     /// What the connection reached at its best while playing.
     var speed: Double? { speedMeter.speed }
     private var speedMeter = SpeedMeter(span: 5)
@@ -124,7 +124,6 @@ final class Player: ObservableObject {
         case .rebuffering, .stalled:
             // Loading and then reconnecting is one wait.
             guard old == .playing else { return }
-            hadToWait = true
             if waits.wait(at: now) { keepsWaiting = true }
         default: break
         }

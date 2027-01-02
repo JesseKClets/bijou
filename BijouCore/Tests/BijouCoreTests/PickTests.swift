@@ -352,8 +352,12 @@ func runningTimesAreRead(text: String, seconds: Double?) { #expect(TitleDetails.
 @Test func threeWaitsInFiveMinutesAreTooMany() {
     var counter = WaitCounter()
     counter.jump(at: 0)
+    let early = counter.wait(at: 3)
+    #expect(!early)
+    #expect(!counter.hadToWait)
     #expect([5, 100, 200, 300].map { counter.wait(at: $0) } == [false, false, false, true])
     #expect([1000, 1200, 1400, 1450].map { counter.wait(at: $0) } == [false, false, false, true])
+    #expect(counter.hadToWait)
 }
 
 @Test(arguments: [
