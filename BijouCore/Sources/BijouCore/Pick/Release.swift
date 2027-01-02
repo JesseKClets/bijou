@@ -61,7 +61,7 @@ public struct Release: Sendable, Equatable {
         for language in parts.flatMap(\.languages) where !languages.contains(language) { languages.append(language) }
         hasManyLanguages = parts.contains { $0.hasManyLanguages }
         isDubbed = parts.contains { $0.has(Self.dubbed) }
-        flags = Self.flags(in: stream.details ?? "")
+        flags = Self.spokenFlags(in: details)
         size = stream.size ?? Self.size(in: stream.details ?? "") ?? Self.size(in: stream.name)
         isReady = Self.isReady(stream.name)
         group = (stream.filename ?? details.first).flatMap(Self.group)
@@ -83,11 +83,20 @@ public struct Release: Sendable, Equatable {
     }
 
     /// What else is good to know before choosing it.
-    public var about: String? {
-        let names = languages + flags.subtracting(languages).sorted { $0.name < $1.name }
+    /// - Parameter wanted: The user's language. It comes first, and then English.
+    public func about(for wanted: Language) -> String? {
+        let all = languages + flags.subtracting(languages).sorted { $0.name < $1.name }
+        let first = (wanted == .english ? [wanted] : [wanted, .english]).filter(all.contains)
+        let names = (first + all.filter { !first.contains($0) }).map(\.name)
+        // A long list says nothing, only whether the right one is in it.
+        let spoken =
+            names.count > 3
+            ? names.prefix(max(first.count, 1)).joined(separator: ", ")
+                + " and \(names.count - max(first.count, 1)) more"
+            : names.joined(separator: ", ")
         let facts = [
             isReady == false ? "Not ready yet" : nil, isCinemaRecording ? "Cinema recording" : nil, is3D ? "3D" : nil,
-            isSample ? "Sample" : nil, names.isEmpty ? nil : names.prefix(3).map(\.name).joined(separator: ", "),
+            isSample ? "Sample" : nil, names.isEmpty ? nil : spoken,
             names.isEmpty && hasManyLanguages ? "More languages" : nil,
         ].compactMap { $0 }
         return facts.isEmpty ? nil : facts.joined(separator: " · ")
@@ -148,6 +157,14 @@ public struct Release: Sendable, Equatable {
             default: 1_048_576
             }
         return number * unit
+    }
+
+    /// Add-ons also show the languages of the subtitles as flags. So many flags, or flags next to "Multi Subs", say
+    /// nothing about the sound.
+    private static func spokenFlags(in lines: [String]) -> Set<Language> {
+        let found = lines.filter { !$0.localizedCaseInsensitiveContains("multi sub") }.map(flags)
+            .reduce(into: Set()) { $0.formUnion($1) }
+        return found.count > 4 ? [] : found
     }
 
     private static func flags(in text: String) -> Set<Language> {
