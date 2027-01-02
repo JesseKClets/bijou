@@ -2,7 +2,7 @@ import BijouCore
 import SwiftUI
 import UIKit
 
-/// One button in the bar of Apple's player. Apple's own sound button stays next to it.
+/// Our button in the bar of Apple's player. The sound tracks are in Apple's own sound button.
 @MainActor
 enum TrackMenus {
     static func items(_ tracks: Tracks, player: Player) -> [UIMenuElement] {
@@ -21,7 +21,7 @@ enum TrackMenus {
                     children: SubtitleFile.named(group.files).map { action($0.name, .file($0.item)) })
             }
         }
-        if tracks.sounds.count > 1 {
+        if !Player.usesAppleSoundMenu, tracks.sounds.count > 1 {
             let sounds = MediaTrack.named(tracks.sounds)
             let current = sounds.first { $0.item.id == tracks.sound }?.name
             choices.append(
@@ -35,7 +35,9 @@ enum TrackMenus {
         }
         guard !choices.isEmpty else { return [] }
         return [
-            UIMenu(title: "Subtitles and Audio", image: UIImage(systemName: "captions.bubble"), children: choices)
+            UIMenu(
+                title: Player.usesAppleSoundMenu ? "Subtitles" : "Subtitles and Audio",
+                image: UIImage(systemName: "captions.bubble"), children: choices)
         ]
     }
 }
