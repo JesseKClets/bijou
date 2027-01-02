@@ -292,6 +292,53 @@ private func episode(_ number: Int) -> Playable {
     #expect(throws: (any Error).self) { try ReleaseMemory(json: Data("x".utf8)) }
 }
 
+// MARK: Another language
+
+@Test(
+    arguments: [
+        "Film.1990.PL.1080p.BluRay.DD5.1", "Film.1990.PLDUB.1080p", "Film 1990 1080p Lektor PL",
+        "Film.1990.1080p.DUB.PL",
+    ])
+func polishNamesAreRead(name: String) {
+    #expect(release(name, title: "Film").languages.map(\.code) == ["pl"])
+    #expect(best(picker(title: "Film"), name) == nil)
+}
+
+@Test func polishSubtitlesAreFine() {
+    for name in ["Film.1990.1080p.PL.SUBS", "Film.1990.1080p.Napisy.PL", "Film.1990.1080p.SUB.PL"] {
+        #expect(best(picker(title: "Film"), name) == name)
+    }
+}
+
+private func sound(_ language: String?, _ title: String? = nil) -> MediaTrack {
+    MediaTrack(id: 0, language: Language(language), title: title, sound: "Dolby 5.1")
+}
+
+@Test func theTracksTellTheLanguage() {
+    let english = picker()
+    #expect(english.otherLanguage(in: [sound("pol")])?.code == "pl")
+    #expect(english.otherLanguage(in: [sound("pol"), sound("eng")]) == nil)
+    #expect(english.otherLanguage(in: [sound("pol"), sound("eng", "Commentary")])?.code == "pl")
+    // Not sure is not wrong.
+    #expect(english.otherLanguage(in: []) == nil)
+    for code in [nil, "und", "qaa"] { #expect(english.otherLanguage(in: [sound("pol"), sound(code)]) == nil) }
+    // The original is fine for who chose another language.
+    #expect(picker(language: "nl").otherLanguage(in: [sound("eng")]) == nil)
+    #expect(picker(language: "nl").otherLanguage(in: [sound("pol")])?.code == "pl")
+}
+
+@Test func aSeriesInAnotherLanguageIsRemembered() throws {
+    var memory = ReleaseMemory()
+    memory.remember(stream("Show.S01E01.1080p"), for: episode(1), in: Language("ko"))
+    memory = try ReleaseMemory(json: memory.json())
+    #expect(memory.language(episode(2))?.code == "ko")
+    memory.remember(stream("Show.S01E02.1080p"), for: episode(2))
+    #expect(memory.language(episode(3)) == nil)
+    // What older versions of Bijou saved has no language.
+    let old = String(decoding: try memory.json(), as: UTF8.self).replacing(#"language":"#, with: #"other":"#)
+    #expect(try ReleaseMemory(json: Data(old.utf8)).before(episode(1)) == memory.before(episode(1)))
+}
+
 // MARK: Trying and speed
 
 @Test func itStopsAfterThreeTries() {

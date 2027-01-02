@@ -13,19 +13,23 @@ struct Video: Identifiable {
     var playable: Playable?
     /// What the stream is called, to find subtitles that fit.
     var version = ""
+    /// What the add-on says about it, as in the list of versions.
+    var about: [String] = []
     /// Where to look for subtitles.
     var addons: [AddonAddress] = []
     /// A few words about the version, if it is not what the user asked for.
     var note: String?
     /// Bijou picked this one, so it goes on to the next if it does not play.
     var isPick = false
+    /// Other languages that are fine for this one.
+    var accepts: Set<Language> = []
 }
 
 /// Plays one video on the whole screen: in Apple's player, or in our own view if Apple's cannot show the picture.
 struct VideoScreen: View {
     let video: Video
-    /// Whether the real video plays. Called once.
-    var onResult: (Bool) -> Void = { _ in }
+    /// Whether the real video plays, and its language if the user wants another one. Called once.
+    var onResult: (Bool, Language?) -> Void = { _, _ in }
     @State private var hasResult = false
     @StateObject private var player = Player(screen: .system)
     @State private var showsSound = false
@@ -34,6 +38,7 @@ struct VideoScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(WatchStore.self) private var watched
     @Environment(TrackStore.self) private var memory
+    @Environment(PickStore.self) private var picks
 
     var body: some View {
         ZStack {
@@ -49,9 +54,9 @@ struct VideoScreen: View {
                     Button("Back") { dismiss() }
                 }
             } else if player.drawsOwnPicture {
-                OwnPicture(player: player, name: video.name)
+                OwnPicture(player: player, video: video)
             } else {
-                SystemPlayer(player: player)
+                SystemPlayer(player: player, video: video)
                 if player.systemPlayer == nil { ProgressView() }
             }
         }
@@ -97,9 +102,9 @@ struct VideoScreen: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { remember() }
         }
-        .task(id: player.status == .playing ? player.sound ?? "" : nil) {
+        .task(id: isShown ? player.sound ?? "" : nil) {
             // Once, and not again after every pause.
-            guard player.status == .playing, (player.sound ?? "") != shownSound else {
+            guard isShown, (player.sound ?? "") != shownSound else {
                 return withAnimation { showsSound = false }
             }
             shownSound = player.sound ?? ""
@@ -121,6 +126,9 @@ struct VideoScreen: View {
         .saysReady("player", showsSound)
     }
 
+    /// Not while a picked version can still turn out to be the wrong one.
+    private var isShown: Bool { player.status == .playing && (hasResult || !video.isPick) }
+
     /// Waits until it is clear whether the real video plays.
     private func watchStart() async {
         guard let playable = video.playable else { return }
@@ -137,20 +145,28 @@ struct VideoScreen: View {
                 if video.isPick, loading > 30 { return finish(false) }
             case .playing, .paused, .ended:
                 if player.duration > 0 {
-                    return finish(!Tries.isWaitingClip(player.duration, length: length))
+                    if Tries.isWaitingClip(player.duration, length: length) { return finish(false) }
+                    return finishSpoken(in: playable)
                 }
                 if player.status == .ended { return finish(false) }
                 // Some servers never say how long it is.
                 playing += step
-                if playing > 5 { return finish(true) }
+                if playing > 5 { return finishSpoken(in: playable) }
             }
             try? await Task.sleep(for: .seconds(step))
         }
     }
 
-    private func finish(_ plays: Bool) {
+    /// It plays, but a version that Bijou picked must also speak the right language.
+    private func finishSpoken(in playable: Playable) {
+        let other = picks.picker(for: playable).otherLanguage(in: player.tracks.sounds)
+        let isFine = other.map { video.accepts.contains($0) || player.choice.audio == $0 } ?? true
+        finish(isFine || !video.isPick, other)
+    }
+
+    private func finish(_ plays: Bool, _ other: Language? = nil) {
         if plays || !video.isPick { hasResult = true } else { player.stop() }
-        onResult(plays)
+        onResult(plays, other)
     }
 
     private func remember(ended: Bool = false) {
@@ -162,6 +178,7 @@ struct VideoScreen: View {
 /// Apple's player screen. It also starts the sound, see "Who owns the audio session" in the engine's guide.
 private struct SystemPlayer: UIViewControllerRepresentable {
     let player: Player
+    let video: Video
 
     @MainActor final class Coordinator { var links: Set<AnyCancellable> = [] }
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -181,6 +198,13 @@ private struct SystemPlayer: UIViewControllerRepresentable {
             }
             .store(in: &context.coordinator.links)
         addSubtitles(to: controller)
+        if !video.about.isEmpty {
+            let version = UIHostingController(rootView: VersionInfo(player: player, video: video))
+            version.title = "Version"
+            version.view.backgroundColor = .clear
+            version.preferredContentSize = CGSize(width: 0, height: 320)
+            controller.customInfoViewControllers = [version]
+        }
         return controller
     }
 
@@ -205,10 +229,34 @@ private struct SystemPlayer: UIViewControllerRepresentable {
     }
 }
 
+/// Which version this is, in the panel under the bar of Apple's player. Never the link.
+private struct VersionInfo: View {
+    @ObservedObject var player: Player
+    let video: Video
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Self.lines(video, player.tracks), id: \.self) { Text($0).lineLimit(3) }
+        }
+        .font(.caption)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .accessibilityElement(children: .combine)
+    }
+
+    static func lines(_ video: Video, _ tracks: Tracks) -> [String] {
+        var lines: [String] = []
+        for line in video.about.flatMap({ $0.split(whereSeparator: \.isNewline) }).map(String.init)
+        where !lines.contains(line) { lines.append(line) }
+        let sounds = MediaTrack.named(tracks.sounds).map(\.name)
+        return lines + (sounds.isEmpty ? [] : ["Audio: " + sounds.joined(separator: " · ")])
+    }
+}
+
 /// For formats that Apple's player shows as a black screen. Simple controls: play, pause, and 10 seconds back or on.
 private struct OwnPicture: View {
     @ObservedObject var player: Player
-    let name: String
+    let video: Video
+    private var name: String { video.name }
     @State private var touched = Date.now
     @State private var showsControls = true
     @State private var showsTracks = false
@@ -238,10 +286,12 @@ private struct OwnPicture: View {
                 case .right: skip(10)
                 default:
                     touched = .now
-                    showsTracks = player.tracks.hasSubtitles || player.tracks.sounds.count > 1
+                    showsTracks = player.tracks.hasSubtitles || player.tracks.sounds.count > 1 || !video.about.isEmpty
                 }
             }
-            .sheet(isPresented: $showsTracks) { TrackList(player: player) }
+            .sheet(isPresented: $showsTracks) {
+                TrackList(player: player, about: VersionInfo.lines(video, player.tracks))
+            }
             #if DEBUG
                 // `-tracklist YES` at launch opens the list, for screenshots.
                 .onChange(of: player.tracks.groups.isEmpty, initial: true) { _, isEmpty in

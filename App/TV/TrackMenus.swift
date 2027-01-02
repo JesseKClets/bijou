@@ -43,6 +43,7 @@ enum TrackMenus {
 /// The same choices as a list, for our own player view.
 struct TrackList: View {
     @ObservedObject var player: Player
+    var about: [String] = []
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -67,6 +68,16 @@ struct TrackList: View {
                 Section("Audio") {
                     ForEach(MediaTrack.named(tracks.sounds), id: \.item.id) { track in
                         row(track.name, isOn: tracks.sound == track.item.id) { player.choose(sound: track.item) }
+                    }
+                }
+            }
+            if !about.isEmpty {
+                // A button, because a list only scrolls to what can have the focus.
+                Section("Version") {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Text(about.joined(separator: "\n")).font(.caption)
                     }
                 }
             }
