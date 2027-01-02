@@ -16,7 +16,10 @@ struct VersionInfo: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(video.name).font(.headline).lineLimit(1)
                 if let description = details?.description { Text(description).font(.caption).lineLimit(2) }
-                Text(facts.joined(separator: "  ·  ")).font(.caption).bold().lineLimit(2)
+                // The length and the picture can be known a little later, and the player does not say when.
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    Text(facts.joined(separator: "  ·  ")).font(.caption).bold().lineLimit(2)
+                }
                 if !sounds.isEmpty { Text("Audio: " + sounds.joined(separator: ", ")).font(.caption).lineLimit(1) }
                 // The name as the add-on writes it.
                 Text(lines.joined(separator: "\n")).font(.caption2).foregroundStyle(.secondary).lineLimit(5)
@@ -26,7 +29,8 @@ struct VersionInfo: View {
         .padding(24)
         .accessibilityElement(children: .combine)
         .task {
-            guard let playable = video.playable else { return }
+            // Every time the tab opens, but what is there already stays.
+            guard details == nil, let playable = video.playable else { return }
             details = try? await Fetch.details(playable.kind, playable.title.id, from: video.catalogs)
         }
     }
