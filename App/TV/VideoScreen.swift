@@ -44,6 +44,64 @@ struct VideoScreen: View {
     @Environment(PickStore.self) private var picks
 
     var body: some View {
+        picture
+            .ignoresSafeArea()
+            .task {
+                let start = video.start ?? video.playable.flatMap(watched.history.position)
+                await player.play(
+                    video.url, headers: video.headers, name: video.name, from: start,
+                    choice: video.playable.map { memory.choice(for: $0.title.id) } ?? .init())
+            }
+            .task {
+                guard let playable = video.playable else { return }
+                let files = await Fetch.subtitles(playable, from: video.addons)
+                guard !Task.isCancelled, !files.isEmpty else { return }
+                let languages = Locale.preferredLanguages.compactMap { Language($0) }
+                player.add(SubtitleGroup.groups(files, for: video.version, preferring: languages))
+            }
+            .task { await watchStart() }
+            .modifier(
+                SmallerOffer(player: player, hasResult: hasResult, offer: $offer, find: smaller, play: playSmaller)
+            )
+            .onChange(of: player.choice) { _, choice in
+                if let playable = video.playable { memory.remember(choice, for: playable.title.id) }
+            }
+            .task {
+                // Now and then, in case the Apple TV loses power.
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(15))
+                    if !Task.isCancelled { remember() }
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { remember() }
+            }
+            .task(id: player.status == .playing ? player.sound ?? "" : nil) {
+                // Once, and not again after every pause.
+                guard player.status == .playing, (player.sound ?? "") != shownSound else {
+                    return withAnimation { showsSound = false }
+                }
+                shownSound = player.sound ?? ""
+                withAnimation { showsSound = player.sound != nil || video.note != nil }
+                try? await Task.sleep(for: .seconds(5))
+                guard !Task.isCancelled else { return }
+                withAnimation { showsSound = false }
+            }
+            .onChange(of: player.status) { _, status in
+                // A clip that ends at once is for `watchStart`, which goes on to the next version.
+                guard status == .ended, hasResult || !video.isPick else { return }
+                remember(ended: true)
+                dismiss()
+            }
+            .onDisappear {
+                if player.status != .ended { remember() }
+                if video.playable != nil { picks.learn(speed: player.speed, hadToWait: player.hadToWait) }
+                player.stop()
+            }
+            .saysReady("player", showsSound)
+    }
+
+    private var picture: some View {
         ZStack {
             Color.black
             if video.isPick, !hasResult, player.status == .failed {
@@ -59,7 +117,7 @@ struct VideoScreen: View {
             } else if player.drawsOwnPicture {
                 OwnPicture(player: player, name: video.name)
             } else {
-                SystemPlayer(player: player, playSmaller: offer == nil ? nil : playSmaller)
+                SystemPlayer(player: player, playSmaller: offer == nil ? nil : { playSmaller() })
                 if player.systemPlayer == nil { ProgressView() }
             }
         }
@@ -77,80 +135,6 @@ struct VideoScreen: View {
                 .allowsHitTesting(false)
             }
         }
-        .ignoresSafeArea()
-        .task {
-            let start = video.start ?? video.playable.flatMap(watched.history.position)
-            await player.play(
-                video.url, headers: video.headers, name: video.name, from: start,
-                choice: video.playable.map { memory.choice(for: $0.title.id) } ?? .init())
-        }
-        .task {
-            guard let playable = video.playable else { return }
-            let files = await Fetch.subtitles(playable, from: video.addons)
-            guard !Task.isCancelled, !files.isEmpty else { return }
-            let languages = Locale.preferredLanguages.compactMap { Language($0) }
-            player.add(SubtitleGroup.groups(files, for: video.version, preferring: languages))
-        }
-        .task { await watchStart() }
-        .onChange(of: player.keepsWaiting) { _, keepsWaiting in
-            guard keepsWaiting else { return }
-            picks.learn(speed: player.speed, hadToWait: true)
-            offer = smaller()
-        }
-        .alert(
-            "This keeps stopping to load",
-            isPresented: .init {
-                offer != nil && player.drawsOwnPicture
-            } set: {
-                if !$0 { offer = nil }
-            }
-        ) {
-            Button("Play a Smaller Version", action: playSmaller)
-            Button("Keep Watching", role: .cancel) {}
-        }
-        .saysReady("offer", offer != nil)
-        #if DEBUG
-            // `-waits YES` at launch acts as if the video keeps stopping, for the simulator check.
-            .task(id: hasResult) {
-                if hasResult, UserDefaults.standard.bool(forKey: "waits") { offer = smaller() }
-            }
-        #endif
-        .onChange(of: player.choice) { _, choice in
-            if let playable = video.playable { memory.remember(choice, for: playable.title.id) }
-        }
-        .task {
-            // Now and then, in case the Apple TV loses power.
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(15))
-                if !Task.isCancelled { remember() }
-            }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase != .active { remember() }
-        }
-        .task(id: player.status == .playing ? player.sound ?? "" : nil) {
-            // Once, and not again after every pause.
-            guard player.status == .playing, (player.sound ?? "") != shownSound else {
-                return withAnimation { showsSound = false }
-            }
-            shownSound = player.sound ?? ""
-            withAnimation { showsSound = player.sound != nil || video.note != nil }
-            try? await Task.sleep(for: .seconds(5))
-            guard !Task.isCancelled else { return }
-            withAnimation { showsSound = false }
-        }
-        .onChange(of: player.status) { _, status in
-            // A clip that ends at once is for `watchStart`, which goes on to the next version.
-            guard status == .ended, hasResult || !video.isPick else { return }
-            remember(ended: true)
-            dismiss()
-        }
-        .onDisappear {
-            if player.status != .ended { remember() }
-            if video.playable != nil { picks.learn(speed: player.speed, hadToWait: player.hadToWait) }
-            player.stop()
-        }
-        .saysReady("player", showsSound)
     }
 
     /// Waits until it is clear whether the real video plays.
@@ -186,7 +170,8 @@ struct VideoScreen: View {
     }
 
     private func playSmaller() {
-        guard let pick = offer else { return }
+        // The alert can empty the offer before this runs.
+        guard let pick = offer ?? smaller() else { return }
         offer = nil
         let spot = player.position
         remember()
@@ -201,11 +186,49 @@ struct VideoScreen: View {
     }
 }
 
+/// Offers a smaller version when the video keeps stopping to load. Apple's player has its own button for it.
+private struct SmallerOffer: ViewModifier {
+    @ObservedObject var player: Player
+    let hasResult: Bool
+    @Binding var offer: Pick?
+    let find: () -> Pick?
+    let play: () -> Void
+    @Environment(PickStore.self) private var picks
+
+    private var isAsking: Binding<Bool> {
+        Binding {
+            offer != nil && player.drawsOwnPicture
+        } set: {
+            if !$0 { offer = nil }
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: player.keepsWaiting) { _, keepsWaiting in
+                guard keepsWaiting else { return }
+                picks.learn(speed: player.speed, hadToWait: true)
+                offer = find()
+            }
+            .alert("This keeps stopping to load", isPresented: isAsking) {
+                Button("Play a Smaller Version", action: play)
+                Button("Keep Watching", role: .cancel) {}
+            }
+            .saysReady("offer", offer != nil)
+            #if DEBUG
+                // `-waits YES` at launch acts as if the video keeps stopping, for the simulator check.
+                .task(id: hasResult) {
+                    if hasResult, UserDefaults.standard.bool(forKey: "waits") { offer = find() }
+                }
+            #endif
+    }
+}
+
 /// Apple's player screen. It also starts the sound, see "Who owns the audio session" in the engine's guide.
 private struct SystemPlayer: UIViewControllerRepresentable {
     let player: Player
     /// Shows Apple's button for it at the bottom of the picture.
-    let playSmaller: (() -> Void)?
+    let playSmaller: (@MainActor () -> Void)?
 
     @MainActor final class Coordinator { var links: Set<AnyCancellable> = [] }
     func makeCoordinator() -> Coordinator { Coordinator() }
