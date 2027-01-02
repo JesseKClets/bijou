@@ -10,6 +10,11 @@ public struct MediaStream: Sendable, Hashable, Identifiable {
     public let details: String?
     public let url: URL
     public let headers: [String: String]
+    /// The file's name, if the add-on says so.
+    public let filename: String?
+
+    /// Everything that says which version of the video this is, to find subtitles that fit.
+    public var version: String { [filename, name, details].compactMap { $0 }.joined(separator: " ") }
 }
 
 /// An add-on's answer, in the add-on's own order.
@@ -23,7 +28,9 @@ public struct StreamList: Sendable, Equatable {
         let entries = try JSONDecoder().decode(Page.self, from: json).streams.items
         streams = entries.enumerated().compactMap { index, entry in
             guard let url = entry.url else { return nil }
-            return MediaStream(id: index, name: entry.name, details: entry.details, url: url, headers: entry.headers)
+            return MediaStream(
+                id: index, name: entry.name, details: entry.details, url: url, headers: entry.headers,
+                filename: entry.filename)
         }
         torrents = entries.count { $0.url == nil && $0.isTorrent }
     }
@@ -35,11 +42,21 @@ private struct Entry: Decodable {
     let url: URL?
     let isTorrent: Bool
     let headers: [String: String]
+    let filename: String?
 
     private enum Key: String, CodingKey { case name, title, description, url, infoHash, behaviorHints }
     private struct Hints: Decodable {
         struct Proxy: Decodable { let request: [String: String]? }
         let proxyHeaders: Proxy?
+        let filename: String?
+
+        private enum Key: String, CodingKey { case proxyHeaders, filename }
+
+        init(from decoder: any Decoder) throws {
+            let fields = try decoder.container(keyedBy: Key.self)
+            proxyHeaders = fields.lenient(Proxy.self, .proxyHeaders)
+            filename = fields.lenient(String.self, .filename)
+        }
     }
 
     init(from decoder: any Decoder) throws {
@@ -55,6 +72,8 @@ private struct Entry: Decodable {
         details = text(.description) ?? text(.title)
         url = text(.url).flatMap(URL.init(web:))
         isTorrent = text(.infoHash) != nil
-        headers = fields.lenient(Hints.self, .behaviorHints)?.proxyHeaders?.request ?? [:]
+        let hints = fields.lenient(Hints.self, .behaviorHints)
+        headers = hints?.proxyHeaders?.request ?? [:]
+        filename = hints?.filename
     }
 }
