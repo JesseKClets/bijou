@@ -12,6 +12,7 @@ public struct PlayerView<Details: View>: View {
     @ObservedObject private var player: Player
     @StateObject private var controls: PlayerControls
     private let video: PlayerVideo
+    private let isShown: Bool
     private let offers: [PlayerOffer]
     private let onCloseOffers: () -> Void
     private let onExit: () -> Void
@@ -21,16 +22,19 @@ public struct PlayerView<Details: View>: View {
     #endif
 
     /// - Parameters:
+    ///   - isShown: Not while the app still shows something else on top. Only Back works then.
     ///   - offers: Buttons at the bottom right, such as the next episode.
     ///   - onCloseOffers: The user pressed Back while they were there.
     ///   - details: What is under Version. Nothing means no such button.
     public init(
-        player: Player, video: PlayerVideo, offers: [PlayerOffer] = [], onCloseOffers: @escaping () -> Void = {},
+        player: Player, video: PlayerVideo, isShown: Bool = true, offers: [PlayerOffer] = [],
+        onCloseOffers: @escaping () -> Void = {},
         onExit: @escaping () -> Void, details: Details?
     ) {
         self.player = player
         _controls = StateObject(wrappedValue: PlayerControls(player))
         self.video = video
+        self.isShown = isShown
         self.offers = offers
         self.onCloseOffers = onCloseOffers
         self.onExit = onExit
@@ -69,6 +73,7 @@ public struct PlayerView<Details: View>: View {
         controls.onExit = onExit
         controls.onCloseOffers = onCloseOffers
         return layer.onChange(of: offers.map(\.id), initial: true) { controls.set(offers) }
+            .onChange(of: isShown, initial: true) { controls.show(isShown) }
     }
 
     /// How much of the bottom is taken, so the subtitles go above it.
@@ -87,13 +92,18 @@ private struct ControlsLayer: UIViewControllerRepresentable {
     let details: AnyView?
     #if DEBUG
         var demo: PlayerDemo?
-
-        final class Coordinator { var isDone = false }
-        func makeCoordinator() -> Coordinator { Coordinator() }
     #endif
+
+    /// Whether the demo was shown already.
+    final class Coordinator { var isDone = false }
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIViewController(context: Context) -> ControlsController {
         ControlsController(controls: controls, details: details)
+    }
+
+    static func dismantleUIViewController(_ controller: ControlsController, coordinator: Coordinator) {
+        controller.leave()
     }
 
     func updateUIViewController(_ controller: ControlsController, context: Context) {

@@ -35,8 +35,6 @@ final class PlayerControls: ObservableObject {
     let previews: Previews
     var onExit: () -> Void = {}
     var onCloseOffers: () -> Void = {}
-    /// Moves the focus back to the bar.
-    var onFocusBar: () -> Void = {}
 
     private var rules = Controls() {
         didSet {
@@ -49,6 +47,10 @@ final class PlayerControls: ObservableObject {
     private var filter = PressFilter()
     private let pad = RemotePad()
     private var wasPlaying = false
+    /// There is a film, as far as the engine knows.
+    private var hasFilm = false
+    /// The app shows it, and not something else on top.
+    private var isShown = true
     /// This swipe did its work already, by showing the controls.
     private var isSwipeSpent = false
     private var shownSince = 0.0
@@ -107,15 +109,19 @@ final class PlayerControls: ObservableObject {
     private func follow(_ phase: PlaybackPhase) {
         switch phase {
         case .playing, .rebuffering, .stalled:
-            rules.isReady = true
+            hasFilm = true
+            rules.isReady = isShown
             rules.play(true, at: Self.now)
         case .paused:
-            rules.isReady = true
+            hasFilm = true
+            rules.isReady = isShown
             rules.play(false, at: Self.now)
         case .error, .loading:
+            hasFilm = false
             rules.isReady = false
             leaveScrub(playing: false)
         case .ended:
+            hasFilm = false
             leaveScrub(playing: false)
             rules.end()
         case .idle, .seeking: break
@@ -150,7 +156,7 @@ final class PlayerControls: ObservableObject {
         // The finger goes around the ring, and pressed it a little.
         if [.left, .right, .up, .down].contains(button), tracker.isTurning(at: now) { return }
         if button == .playPause, !filter.accepts(.button, at: now) { return }
-        run(rules.press(button, onBar: isOnBar, at: now))
+        run(rules.press(button, at: now))
     }
 
     private func run(_ action: Controls.Action) {
@@ -167,9 +173,14 @@ final class PlayerControls: ObservableObject {
             endScrub()
             if wasPlaying { player.resume() }
         case .closeOffers: onCloseOffers()
-        case .focusBar: onFocusBar()
         case .exit: onExit()
         }
+    }
+
+    func show(_ isShown: Bool) {
+        guard isShown != self.isShown else { return }
+        self.isShown = isShown
+        rules.isReady = hasFilm && isShown
     }
 
     func use() { rules.touch(at: Self.now) }

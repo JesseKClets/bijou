@@ -65,7 +65,6 @@ final class ControlsController: UIViewController, UIGestureRecognizerDelegate {
                 if !isOpen { self?.updateMenus() }
             }
         }
-        controls.onFocusBar = { [weak self] in self?.focus(self?.bar) }
         controls.$mode.removeDuplicates().receive(on: RunLoop.main)
             .sink { [weak self] in self?.show($0) }.store(in: &watching)
         controls.$offers.receive(on: RunLoop.main)
@@ -132,7 +131,7 @@ final class ControlsController: UIViewController, UIGestureRecognizerDelegate {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        lostBack.view?.removeGestureRecognizer(lostBack)
+        leave()
     }
 
     private func makeBack() -> UITapGestureRecognizer {
@@ -148,6 +147,9 @@ final class ControlsController: UIViewController, UIGestureRecognizerDelegate {
         let isHere = (press.responder as? UIView)?.isDescendant(of: view) ?? false
         return gestureRecognizer === back || !isHere
     }
+
+    /// The window stays when the player is gone, and there Back belongs to the other pages.
+    func leave() { lostBack.view?.removeGestureRecognizer(lostBack) }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)

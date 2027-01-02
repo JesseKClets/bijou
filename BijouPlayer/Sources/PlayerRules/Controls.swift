@@ -7,7 +7,7 @@ public struct Controls: Sendable, Equatable {
         case skip(Double)
         /// While looking for a spot.
         case nudge(Double)
-        case playFromHere, cancelScrub, closeOffers, focusBar, exit
+        case playFromHere, cancelScrub, closeOffers, exit
     }
 
     /// In seconds.
@@ -39,8 +39,9 @@ public struct Controls: Sendable, Equatable {
         mode = .hidden
     }
 
-    /// - Parameter onBar: Nothing else has the focus, such as a button.
-    public mutating func press(_ button: Button, onBar: Bool = true, at time: Double) -> Action {
+    /// Back does one thing at a time: close the panel, cancel the search for a spot, close the offers, hide the
+    /// controls, and only then leave. An open menu closes itself.
+    public mutating func press(_ button: Button, at time: Double) -> Action {
         guard isReady else { return button == .back ? .exit : .nothing }
         used = time
         switch (button, mode) {
@@ -52,8 +53,7 @@ public struct Controls: Sendable, Equatable {
             return .nothing
         case (.back, _):
             if hasOffers { return .closeOffers }
-            // While paused they stay, so there is nothing to hide.
-            guard mode == .shown, isPlaying else { return onBar ? .exit : .focusBar }
+            guard mode == .shown else { return .exit }
             mode = .hidden
             return .nothing
         case (.select, .scrubbing), (.playPause, .scrubbing):

@@ -233,7 +233,8 @@ struct VideoScreen: View {
 
     private var playerView: some View {
         let view = PlayerView(
-            player: player, video: film, offers: offers, onCloseOffers: closeOffers, onExit: { dismiss() },
+            player: player, video: film, isShown: hasStarted, offers: offers, onCloseOffers: closeOffers,
+            onExit: { dismiss() },
             details: video.about.isEmpty ? nil : VersionInfo(player: player, video: video))
         #if DEBUG
             // `-player scrub` at launch opens a part of the controls, for the simulator check.

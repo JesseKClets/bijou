@@ -85,18 +85,19 @@ private func playing(_ mode: Controls.Mode = .hidden) -> Controls {
     #expect(controls.mode == .hidden)
 }
 
-@Test func backClosesOneThingAtATime() {
+@Test(arguments: [true, false])
+func backDoesOneThingAtATime(isPlaying: Bool) {
     var controls = playing(.details)
+    controls.play(isPlaying, at: 1)
     controls.hasOffers = true
     #expect(controls.press(.back, at: 1) == .nothing && controls.mode == .shown)
-    #expect(controls.press(.back, at: 1) == .closeOffers)
+    #expect(controls.scrub(byTurning: true, at: 1) == true)
+    #expect(controls.press(.back, at: 1) == .cancelScrub && controls.mode == .shown)
+    #expect(controls.press(.back, at: 1) == .closeOffers && controls.mode == .shown)
     controls.hasOffers = false
     #expect(controls.press(.back, at: 1) == .nothing && controls.mode == .hidden)
-    #expect(controls.press(.back, at: 1) == .exit)
-    controls = playing()
-    controls.play(false, at: 1)
-    #expect(controls.press(.back, onBar: false, at: 1) == .focusBar)
-    #expect(controls.press(.back, at: 1) == .exit)
+    controls.tick(at: 2)
+    #expect(controls.press(.back, at: 2) == .exit)
 }
 
 @Test func theEndMakesRoomForTheNextEpisode() {
