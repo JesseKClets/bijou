@@ -170,6 +170,13 @@ func languagesAreRead(name: String, codes: [String]) {
     #expect(best(picker(.surround), five, "Home.Alone.1990.2160p.TrueHD.Atmos.5.1") != five)
 }
 
+@Test func trueHDInStereoIsNotSeven() {
+    let old = "Home.Alone.1990.1080p.TrueHD.2.0"
+    #expect(best(picker(.surround), old, "Home.Alone.1990.2160p.AAC2.0") == "Home.Alone.1990.2160p.AAC2.0")
+    #expect(!Release(stream(old), title: "Home Alone").isSeven)
+    #expect(!Release(stream("Home.Alone.1990.1080p.TrueHD.1.0"), title: "Home Alone").isSeven)
+}
+
 @Test func aSevenFromBeforeIsNotPickedAgain() {
     var memory = ReleaseMemory()
     memory.remember(stream("Show.S01E01.2160p.TrueHD.7.1-ABC", family: "one"), for: episode(1))
