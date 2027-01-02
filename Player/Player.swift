@@ -44,6 +44,8 @@ final class Player: ObservableObject {
     private let screen: Screen
     private var skipTarget: Double?
     private var skipping: Task<Void, Never>?
+    private var leaving: AnyCancellable?
+    private var returning: Task<Void, Never>?
     private static let log = PlayerLog()
 
     init(screen: Screen = .own) {
@@ -57,6 +59,9 @@ final class Player: ObservableObject {
         guard screen == .system else { return }
         // tvOS takes the video away when the user leaves the app. It comes back paused, at the same spot.
         engine.automaticallyRestoresForegroundVideo = true
+        leaving = engine.$needsForegroundVideoRestore.removeDuplicates().sink { [weak self] isGone in
+            if isGone { self?.keepSpot() }
+        }
         engine.$currentAVPlayer.assign(to: &$systemPlayer)
         engine.$videoRoute.map { $0 == .software || $0 == .audio }.removeDuplicates().assign(to: &$drawsOwnPicture)
         engine.$playbackPhase.compactMap(Self.status).removeDuplicates().assign(to: &$status)
@@ -112,6 +117,23 @@ final class Player: ObservableObject {
         }
     }
 
+    /// Apple's player can start at the beginning after a return, although the engine loaded the right spot.
+    private func keepSpot() {
+        returning?.cancel()
+        guard var spot = ReturnSpot(position) else { return }
+        returning = Task { [weak self] in
+            while !spot.isDone {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard let self, !Task.isCancelled else { return }
+                // Not while the video is away or loading.
+                guard !engine.needsForegroundVideoRestore, status == .playing || status == .paused else { continue }
+                if let target = spot.check(position: position, isPlaying: status == .playing) {
+                    await engine.seek(to: target)
+                }
+            }
+        }
+    }
+
     var position: Double { engine.clock.currentTime }
     var duration: Double { engine.duration }
 
@@ -148,6 +170,7 @@ final class Player: ObservableObject {
     }
 
     func stop() {
+        returning?.cancel()
         engine.stop()
     }
 
