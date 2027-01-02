@@ -51,7 +51,7 @@ public struct Release: Sendable, Equatable {
         if sound == .unknown, parts.contains(where: { $0.has(Self.stereo) }) { sound = .stereo }
         isSeven =
             parts.contains(where: \.isSeven)
-            || (parts.contains(where: \.isUsuallySeven) && !parts.contains(where: \.isFive))
+            || (sound != .stereo && parts.contains(where: \.isUsuallySeven) && !parts.contains(where: \.isFive))
         isCinemaRecording = parts.contains { $0.has(Self.cinema) }
         is3D = parts.contains { $0.has(Self.threeD) }
         isSample = parts.contains { $0.has(["sample"]) }
