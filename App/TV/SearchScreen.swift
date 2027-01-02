@@ -31,8 +31,8 @@ struct SearchScreen: View {
 
     @ViewBuilder private var content: some View {
         switch store.phase {
-        case .nothing:
-            ContentUnavailableView.search(text: text)
+        case .nothing(let searched):
+            ContentUnavailableView.search(text: searched)
         case .failed:
             ContentUnavailableView {
                 Label("Can't search", systemImage: "wifi.exclamationmark")

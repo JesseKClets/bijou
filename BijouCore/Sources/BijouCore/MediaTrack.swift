@@ -22,26 +22,8 @@ public struct MediaTrack: Sendable, Hashable, Identifiable {
         self.sound = sound
         self.isForced = isForced
         self.isHearingImpaired = isHearingImpaired
-        self.isCommentary = isCommentary
-    }
-
-    /// What a menu shows, such as "English · Dolby 5.1" or "Dutch · Forced".
-    public var label: String {
-        let title = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        // "English (Forced)" says it all.
-        let titleSaysIt = language.map { title.range(of: $0.name, options: .caseInsensitive) != nil } ?? !title.isEmpty
-        var parts = [titleSaysIt ? title : language?.name ?? "Unknown"]
-        func add(_ part: String) {
-            let isSaid = parts.contains { $0.range(of: part, options: .caseInsensitive) != nil }
-            if !part.isEmpty, !isSaid { parts.append(part) }
-        }
-        // A title is often just the language again.
-        if Language(title) != language || title.count > 3 { add(title) }
-        add(sound ?? "")
-        if isForced { add("Forced") }
-        if isHearingImpaired { add("SDH") }
-        if isCommentary { add("Commentary") }
-        return parts.joined(separator: " · ")
+        // Files often only say it in the title.
+        self.isCommentary = isCommentary || Self.isCommentary(title)
     }
 }
 

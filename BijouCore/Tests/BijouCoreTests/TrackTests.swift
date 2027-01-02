@@ -16,21 +16,62 @@ private func fixture(_ name: String) throws -> Data {
     for text in [nil, "", "und", "English", "1", "e n", "éé"] { #expect(Language(text) == nil) }
 }
 
-@Test func labelsSayEverythingOnce() {
-    let english = Language("en")
-    func label(_ title: String?, sound: String? = nil, forced: Bool = false, hearing: Bool = false) -> String {
-        MediaTrack(
-            id: 1, language: english, title: title, sound: sound, isForced: forced, isHearingImpaired: hearing
-        ).label
+@Test(
+    arguments: [
+        ("en", "ENG (aac)", "5.1", "English · 5.1"), ("en", nil, "Dolby 5.1", "English · Dolby 5.1"),
+        ("en", "English", "Stereo", "English · Stereo"), ("en", "eng", nil, "English"),
+        ("en", "English DTS-HD MA 5.1 @ 1509 kb/s", "DTS 5.1", "English · DTS 5.1"),
+        ("en", "E-AC-3 5.1 640kbps", "Dolby 5.1", "English · Dolby 5.1"),
+        ("en", "Dolby Digital Plus 5.1 [Original]", "Dolby 5.1", "English · Original · Dolby 5.1"),
+        ("en", "TrueHD Atmos 7.1", "Dolby TrueHD 7.1", "English · Dolby Atmos 7.1"),
+        ("en", "DDP5.1 48kHz 24bit", "Dolby 5.1", "English · Dolby 5.1"),
+        ("nl", "Nederlands (AAC 2.0)", "Stereo", "Dutch · Stereo"),
+        ("es", "Español (Latinoamérica)", "Dolby 5.1", "Spanish · Latinoamérica · Dolby 5.1"),
+        ("fr", "Canadian French - AC3", "Dolby 5.1", "French · Canadian · Dolby 5.1"),
+        ("en", "www.site.example.com", "5.1", "English · 5.1"),
+        ("en", "Home.Alone.1990.1080p-ABC", "5.1", "English · 5.1"),
+        (nil, "ENG", "5.1", "English · 5.1"), (nil, "Signs", nil, "Signs"), (nil, " ", "5.1", "Unknown · 5.1"),
+        (nil, nil, nil, "Unknown"), ("en", "Director's Cut", "5.1", "English · Director's Cut · 5.1"),
+        ("en", "English (Forced)", nil, "English · Forced"), ("en", "English [SDH] (SRT)", nil, "English · SDH"),
+        ("en", "Commentary by director Chris Columbus and actor Macaulay Culkin", "Stereo", "Commentary"),
+    ] as [(String?, String?, String?, String)])
+func trackNamesAreShort(language: String?, title: String?, sound: String?, name: String) {
+    #expect(MediaTrack(id: 1, language: Language(language), title: title, sound: sound).label == name)
+}
+
+@Test func flagsAreSaidOnce() {
+    let track = MediaTrack(
+        id: 1, language: Language("en"), title: "English SDH Forced", isForced: true, isHearingImpaired: true)
+    #expect(track.label == "English · Forced · SDH")
+}
+
+@Test func namesInOneMenuFitAndDiffer() {
+    func names(_ titles: String...) -> [String] {
+        MediaTrack.named(
+            titles.enumerated().map { MediaTrack(id: $0, language: Language("en"), title: $1, sound: "5.1") }
+        ).map(\.name)
     }
-    #expect(label(nil, sound: "Dolby 5.1") == "English · Dolby 5.1")
-    #expect(label("English", sound: "Dolby 5.1") == "English · Dolby 5.1")
-    #expect(label("eng") == "English")
-    #expect(label("English (Forced)", forced: true) == "English (Forced)")
-    #expect(label("SDH", hearing: true) == "English · SDH")
-    #expect(label(" Director's Cut ") == "English · Director's Cut")
-    #expect(MediaTrack(id: 1, language: nil, title: "Signs").label == "Signs")
-    #expect(MediaTrack(id: 1, language: nil, title: " ", isCommentary: true).label == "Unknown · Commentary")
+    #expect(names("ENG", "Commentary with the cast") == ["English · 5.1", "Commentary"])
+    #expect(names("Cast Commentary", "ENG", "Comments: crew") == ["Commentary 1", "English · 5.1", "Commentary 2"])
+    #expect(names("ENG (aac)", "English") == ["English · 5.1", "English · 5.1 (2)"])
+    let long = names(String(repeating: "Very Long Name ", count: 9))[0]
+    #expect(long.count <= MediaTrack.longest && long.hasPrefix("English · Very") && long.hasSuffix("… · 5.1"))
+}
+
+@Test func subtitleFileNamesAreShort() throws {
+    func names(_ releases: String...) throws -> [String] {
+        let files = releases.enumerated().map {
+            #"{"id":"\#($0)","url":"https://a.example/\#($0)","lang":"eng","subtitleFileName":"\#($1)"}"#
+        }
+        let json = #"{"subtitles":[\#(files.joined(separator: ","))]}"#
+        return SubtitleFile.named(try SubtitleFile.list(json: Data(json.utf8))).map(\.name)
+    }
+    #expect(
+        try names(
+            "Home.Alone.1990.720p.BluRay.x264-SiNNERS.srt", "Show.S01E02.WEB.srt", "home_alone.srt", "Film (1990).srt")
+            == ["720p BluRay x264-SiNNERS", "WEB", "home alone", "Film (1990)"])
+    #expect(try names("A.1990.WEB.srt", "B.1990.WEB.srt") == ["WEB", "WEB (2)"])
+    #expect(try names(String(repeating: "x", count: 200))[0].count == MediaTrack.longest)
 }
 
 @Test func theRememberedSubtitlesAreFound() {

@@ -1,4 +1,4 @@
-/// What the sound in a file is called, such as "Dolby 5.1".
+/// What the sound in a file is called, such as "Dolby 5.1". Only names that people know from their receiver.
 public enum SoundFormat {
     /// `codec` is FFmpeg's name for it.
     public static func label(codec: String, channels: Int) -> String {
@@ -16,11 +16,6 @@ public enum SoundFormat {
             case "ac3", "eac3": "Dolby"
             case "truehd", "mlp": "Dolby TrueHD"
             case "dts", "dca": "DTS"
-            case "aac": "AAC"
-            case "flac": "FLAC"
-            case "opus": "Opus"
-            case "mp3", "mp3float": "MP3"
-            case let other where other.hasPrefix("pcm"): "PCM"
             default: nil
             }
         return [maker, speakers].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")

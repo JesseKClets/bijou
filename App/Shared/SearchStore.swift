@@ -5,7 +5,11 @@ import Observation
 /// Searches every add-on while the user types.
 @MainActor @Observable
 final class SearchStore {
-    enum Phase: Equatable { case idle, searching, found, nothing, failed }
+    enum Phase: Equatable {
+        case idle, searching, found, failed
+        /// With the text that was searched, because the user can be typing again.
+        case nothing(String)
+    }
 
     private(set) var phase = Phase.idle
     /// Stays until the next answer, so the screen does not flicker with every letter.
@@ -23,32 +27,56 @@ final class SearchStore {
         guard !Task.isCancelled else { return }
         phase = .searching
 
-        await withTaskGroup(of: (AddonAddress, Manifest?).self) { group in
-            for address in addons where manifests[address] == nil {
-                group.addTask { (address, try? await Fetch.manifest(address)) }
+        // Every add-on by itself, so one that does not answer never holds up the others.
+        var answers = [[Title]](repeating: [], count: addons.count)
+        var hasAnswer = false
+        var hasFailure = false
+        await withTaskGroup(of: (Int, Manifest?, Answer).self) { group in
+            for (index, address) in addons.enumerated() {
+                group.addTask { [known = manifests[address]] in
+                    guard let manifest = await Self.manifest(known, address) else { return (index, nil, .failed) }
+                    return (index, manifest, await Self.ask(TitleSearch.all(of: manifest, at: address, for: query)))
+                }
             }
-            for await (address, manifest) in group { manifests[address] = manifest }
-        }
-        guard !Task.isCancelled else { return }
-
-        let searches = addons.flatMap { address in
-            manifests[address].map { TitleSearch.all(of: $0, at: address, for: query) } ?? []
-        }
-        var answers = [[Title]](repeating: [], count: searches.count)
-        var failures = 0
-        await withTaskGroup(of: (Int, [Title]?).self) { group in
-            for (index, search) in searches.enumerated() {
-                group.addTask { (index, try? await Fetch.titles(search.url)) }
-            }
-            for await (index, titles) in group {
+            for await (index, manifest, answer) in group {
                 guard !Task.isCancelled else { return }
-                if let titles { answers[index] = titles } else { failures += 1 }
-                let found = SearchResults(answers)
-                if !found.isEmpty { results = found }
+                if let manifest { manifests[addons[index]] = manifest }
+                switch answer {
+                case .cannotSearch: continue
+                case .failed: hasFailure = true
+                case .titles(let titles):
+                    hasAnswer = true
+                    answers[index] = titles
+                    let found = SearchResults(answers)
+                    if !found.isEmpty { results = found }
+                }
             }
         }
         guard !Task.isCancelled else { return }
         results = SearchResults(answers)
-        phase = !results.isEmpty ? .found : failures == searches.count ? .failed : .nothing
+        phase = !results.isEmpty ? .found : hasFailure && !hasAnswer ? .failed : .nothing(query)
+    }
+
+    private enum Answer: Sendable {
+        case cannotSearch, failed
+        case titles([Title])
+    }
+
+    nonisolated private static func manifest(_ known: Manifest?, _ address: AddonAddress) async -> Manifest? {
+        if let known { return known }
+        return try? await Fetch.manifest(address)
+    }
+
+    /// Films and series at the same time.
+    nonisolated private static func ask(_ searches: [TitleSearch]) async -> Answer {
+        guard !searches.isEmpty else { return .cannotSearch }
+        return await withTaskGroup(of: (Int, [Title]?).self) { group in
+            for (index, search) in searches.enumerated() {
+                group.addTask { (index, try? await Fetch.titles(search.url)) }
+            }
+            var found: [Int: [Title]] = [:]
+            for await (index, titles) in group { found[index] = titles }
+            return found.isEmpty ? .failed : .titles(found.sorted { $0.key < $1.key }.flatMap(\.value))
+        }
     }
 }
