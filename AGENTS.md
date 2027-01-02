@@ -19,9 +19,12 @@ Bijou is a media app for Apple TV and iPhone. `PLAN.md` holds the plan, the deci
 
 1. **Plan:** a short list of what can break, and which test proves it.
 2. **Compile early:** push as soon as the new types and screens exist, and keep writing meanwhile.
-3. **Check:** when the part is ready, start the `tv` build, the `simulator` check and the AGY review at the same time. Collect everything, and fix it in one push.
-4. **Simulator again** only if screens changed. Aim for at most 2 per part. Never two at once.
-5. **Release**, give Jesse the link, and wait for what he finds. His bugs go first.
+3. **Check:** at the first complete push, start the `tv` build, the `simulator` check and the reviews at the same time. Nothing waits for the build. Collect everything, and fix it in one push.
+4. **Simulator:** the first round all screens, the second only the changed ones, and only if screens changed. Aim for at most 2 per part and under 4 minutes each. Never two at once.
+5. **Release**, and give Jesse the link.
+6. **Do not wait for him.** Start the next part in its own worktree, but do not release it before he has tested the last one. His bugs go first.
+
+A temporary test never holds up a release when Jesse's TV can answer the question. Never hide a failed build behind a pipe: use `set -o pipefail`, or look at the exit code.
 
 If a build fails, fix that first. With a question, pick the safest option, tell Jesse which one, and go on. Still ask first about anything that costs money, deletes something or changes the sound.
 
@@ -49,6 +52,7 @@ The sound test passed on Jesse's Apple TV and receiver with v0.0.1. Never change
 - Never give add-on links, keys or certificates to any AI tool.
 - **AGY review:** one per part, `scripts/agy-review.py <base> <branch>`. It gives `gemini-4-neon-high` the whole diff in a throwaway worktree, where it can read the rest of the code. It only reports, and whatever it changes is thrown away. Treat findings as leads.
   - The script stops AGY after 8 minutes of silence or 20 minutes in total, and tries once more. If silence ever stops it again, remove that limit and keep only the 20 minutes. After two failures, a fresh subagent of Claude reviews the diff. Tell Jesse.
+  - Parts that touch the player, sound, storage or concurrency also get a review by a fresh subagent of Claude, next to AGY. Compare the two for 3 parts, starting with v0.0.10, and then tell Jesse if both are needed.
   - Small parts do not wait for it. Parts that touch the player, sound, storage or concurrency do.
 
 ## Commands
@@ -58,7 +62,7 @@ scripts/check-core.sh   # style, swift test and the bijou command, needs Swift 6
 scripts/make-clips.sh && scripts/check-clips.py   # needs ffmpeg and the DejaVu fonts
 ```
 
-The Apple TV app only builds on GitHub Actions (workflow `tv`). `gh workflow run simulator --ref <branch>` takes screenshots. `Bijou.xcodeproj` is generated from `project.yml`; never commit it. Swift package versions are pinned in `Package.resolved`, so update that file together with `project.yml`.
+The Apple TV app only builds on GitHub Actions (workflow `tv`). `gh workflow run simulator --ref <branch>` takes screenshots, and with `-f screens="home tracks"` only of those. `Bijou.xcodeproj` is generated from `project.yml`; never commit it. Swift package versions are pinned in `Package.resolved`, so update that file together with `project.yml`.
 
 ## Releasing
 
