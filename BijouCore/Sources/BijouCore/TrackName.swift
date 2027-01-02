@@ -80,7 +80,8 @@ extension MediaTrack {
             let speakers = sound.split(separator: " ").last.map(String.init) ?? ""
             let title = (title ?? "").lowercased()
             if isAtmos, sound.hasPrefix("Dolby") {
-                ends.append("Dolby Atmos \(speakers)")
+                let speakers = sound.replacing(#/Dolby( TrueHD)? ?/#, with: "")
+                ends.append(speakers.isEmpty ? "Dolby Atmos" : "Dolby Atmos \(speakers)")
             } else if isExact, sound.hasPrefix("DTS"), title.contains(#/dts[-: ]?x\b/#) {
                 ends.append("DTS:X \(speakers)")
             } else if isExact, sound.hasPrefix("DTS"), title.contains(#/dts[- ]?hd|\bma\b/#) {
@@ -116,6 +117,8 @@ extension MediaTrack {
                 if kept.last?.allSatisfy(\.isNumber) == true { kept.removeLast() }
                 continue
             }
+            // "HE-AAC", but not "HE" for Hebrew.
+            if plain == "he", words.contains(where: { Self.plain($0) == "aac" }) { continue }
             if noise.contains(plain) || plain.wholeMatch(of: facts) != nil { continue }
             kept.append(word)
         }
@@ -125,7 +128,7 @@ extension MediaTrack {
 
     private static let units: Set = ["kbps", "kb", "kbit", "mbps", "khz", "hz", "bit", "bits", "ch", "channels"]
     private static let noise: Set = [
-        "aac", "aac2.0", "aac5.1", "he", "lc", "ac3", "ac", "eac3", "e", "dd", "dd+", "ddp", "dolby", "digital",
+        "aac", "aac2.0", "aac5.1", "lc", "ac3", "ac", "eac3", "e", "dd", "dd+", "ddp", "dolby", "digital",
         "digital+", "plus", "truehd", "true", "hd", "dts", "dtshd", "ma", "hra", "x", "master", "flac", "opus", "mp3",
         "pcm", "lpcm", "vorbis", "stereo", "mono", "surround", "audio", "track", "sound", "default", "s", "srt",
         "subrip", "ass", "ssa", "pgs", "sup", "vobsub", "sub", "subs", "subtitle", "subtitles", "full", "und",

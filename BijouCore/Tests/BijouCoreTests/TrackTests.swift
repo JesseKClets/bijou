@@ -18,6 +18,9 @@ private func fixture(_ name: String) throws -> Data {
 
 @Test(
     arguments: [
+        ("en", "Atmos", "Dolby 10 channels", "English · Dolby Atmos 10 channels"),
+        ("en", "Atmos", "Dolby", "English · Dolby Atmos"),
+        (nil, "HE", "5.1", "Hebrew · 5.1"), ("en", "HE-AAC", "5.1", "English · 5.1"),
         ("en", "ENG (dca)", "DTS 5.1", "English · DTS 5.1"), ("en", "ENG (pgssub)", nil, "English"),
         ("en", "ENG (mov_text)", nil, "English"), (nil, "Track 12 (subrip)", nil, "Unknown"),
         ("hi", "HI (aac)", "5.1", "Hindi · 5.1"), ("hi", "HI", "Stereo", "Hindi · Stereo"),
