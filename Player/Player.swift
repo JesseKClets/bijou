@@ -53,6 +53,10 @@ final class Player: ObservableObject {
 
     let engine = AetherEngine()
     private let screen: Screen
+    /// Moves the subtitles for this video only.
+    @Published var shift = SubtitleShift.none {
+        didSet { readSubtitlesAhead() }
+    }
     private var skipTarget: Double?
     private var skipping: Task<Void, Never>?
     private var leaving: Set<AnyCancellable> = []
@@ -100,7 +104,7 @@ final class Player: ObservableObject {
         engine.$playbackPhase.removeDuplicates().scan((PlaybackPhase.idle, PlaybackPhase.idle)) { ($0.1, $1) }
             .sink { [weak self] in self?.countWaits(from: $0.0, to: $0.1) }
             .store(in: &watching)
-        // There is no button to shift subtitles yet, and without this the engine reads the video twice.
+        // Otherwise the engine reads the video twice. Only needed for earlier subtitles, see `readSubtitlesAhead`.
         engine.maximumSubtitleAdvanceSeconds = 0
         engine.$audioTracks.combineLatest(engine.$activeAudioTrackIndex, engine.$subtitleTracks)
             .sink { [weak self] sounds, sound, subtitles in
@@ -199,6 +203,13 @@ final class Player: ObservableObject {
         show(subtitle)
     }
 
+    /// Subtitles in the video itself have to be read before their time to show them earlier. Files are there completely.
+    private func readSubtitlesAhead() {
+        let isInVideo = if case .track = tracks.subtitle { true } else { false }
+        let ahead = isInVideo ? max(-shift.seconds, 0) : 0
+        if engine.maximumSubtitleAdvanceSeconds != ahead { engine.maximumSubtitleAdvanceSeconds = ahead }
+    }
+
     /// Files that add-ons found, the best first.
     func add(_ groups: [SubtitleGroup]) {
         tracks.groups = groups
@@ -219,6 +230,7 @@ final class Player: ObservableObject {
     private func show(_ subtitle: Tracks.Subtitle) {
         hasSubtitles = true
         tracks.subtitle = subtitle
+        readSubtitlesAhead()
         switch subtitle {
         case .off: engine.clearSubtitle()
         case .track(let id): engine.selectSubtitleTrack(index: id)

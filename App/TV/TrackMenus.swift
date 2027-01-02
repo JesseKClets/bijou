@@ -24,7 +24,32 @@ enum TrackMenus {
         return UIMenu(
             title: "Subtitles", image: UIImage(systemName: "captions.bubble"),
             children: [action("Off", .off)]
-                + MediaTrack.named(tracks.subtitles).map { action($0.name, .track($0.item.id)) } + files)
+                + MediaTrack.named(tracks.subtitles).map { action($0.name, .track($0.item.id)) } + files
+                + (tracks.subtitle == .off ? [] : [timing(player)]))
+    }
+
+    private static func timing(_ player: Player) -> UIMenu {
+        // Made again every time it opens, so the title is always right.
+        UIMenu(
+            title: "Timing",
+            children: [
+                UIDeferredMenuElement.uncached { [weak player] done in
+                    func action(_ title: String, _ change: @escaping @MainActor (SubtitleShift) -> SubtitleShift)
+                        -> UIAction
+                    {
+                        UIAction(title: title) { _ in if let player { player.shift = change(player.shift) } }
+                    }
+                    let name = player?.shift.name
+                    done([
+                        UIMenu(
+                            title: name.map { "Now \($0)" } ?? "", options: .displayInline,
+                            children: [
+                                action("Half a Second Later") { $0.later },
+                                action("Half a Second Earlier") { $0.earlier },
+                            ] + (name == nil ? [] : [action("As in the File") { _ in .none }]))
+                    ])
+                }
+            ])
     }
 
     /// Not a waveform, because Apple's own button has that one.
@@ -53,6 +78,16 @@ struct TrackList: View {
                 ForEach(MediaTrack.named(tracks.subtitles), id: \.item.id) { track in
                     row(track.name, isOn: tracks.subtitle == .track(track.item.id)) {
                         player.choose(.track(track.item.id))
+                    }
+                }
+            }
+            if tracks.subtitle != .off {
+                Section("Timing") {
+                    Button("Half a Second Later") { player.shift = player.shift.later }
+                    Button("Half a Second Earlier") { player.shift = player.shift.earlier }
+                    if let name = player.shift.name {
+                        Button("As in the File") { player.shift = .none }
+                        Text("Now \(name)").foregroundStyle(.secondary)
                     }
                 }
             }

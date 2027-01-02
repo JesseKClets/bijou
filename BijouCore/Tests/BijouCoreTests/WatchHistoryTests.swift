@@ -152,3 +152,11 @@ private func watch(_ history: inout WatchHistory, _ id: String, _ position: Doub
 @Test func anEpisodeHasItsOwnStory() {
     #expect(show.seasons.first?.episodes.map(\.description) == ["It starts.", nil])
 }
+
+@Test func theNextEpisodeComesAtTheCredits() {
+    #expect(WatchHistory.isAtEnd(2850, of: 3000))
+    #expect(!WatchHistory.isAtEnd(2800, of: 3000))
+    for (position, duration) in [(0.0, 0.0), (.nan, 3000), (10, .infinity), (10, -5)] {
+        #expect(!WatchHistory.isAtEnd(position, of: duration))
+    }
+}

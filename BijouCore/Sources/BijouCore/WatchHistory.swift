@@ -24,6 +24,11 @@ public struct WatchHistory: Sendable, Equatable {
     static let start: Double = 60
     /// The rest is credits.
     static let end = 0.95
+    /// Time to offer the next episode.
+    public static func isAtEnd(_ position: Double, of duration: Double) -> Bool {
+        duration.isFinite && duration > 0 && position.isFinite && position / duration >= end
+    }
+
     static let limit = 200
     /// More, because a check mark is small and a long series has many.
     static let finishedLimit = 2000
