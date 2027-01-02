@@ -27,6 +27,7 @@ struct StreamScreen: View {
     @State private var playing: (video: Video, stream: MediaStream)?
     @State private var tries = Tries()
     @State private var trying: Task<Void, Never>?
+    @State private var loading: Task<Void, Never>?
     /// The last complete answers, because the list can be loading again while a video is on top.
     @State private var found: [[MediaStream]] = []
     @State private var showsList = false
@@ -58,6 +59,11 @@ struct StreamScreen: View {
         }
         .toolbar(.hidden, for: .tabBar)
         .task(id: Load(addons: addons.map(\.address), attempt: attempt)) {
+            if picks, !showsList {
+                // Not stopped by the player on top, because a slow add-on can have the next version.
+                if loading == nil { loading = Task { await store.load(playable, from: addons) } }
+                return
+            }
             await store.load(playable, from: addons)
             guard !Task.isCancelled else { return }
             #if DEBUG
@@ -84,7 +90,12 @@ struct StreamScreen: View {
             }
             .presentationBackground(.black)
         }
-        .onDisappear { if !isPlaying { trying?.cancel() } }
+        .onDisappear {
+            if !isPlaying {
+                trying?.cancel()
+                loading?.cancel()
+            }
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -183,9 +194,11 @@ struct StreamScreen: View {
     /// Plays the best one that was not tried yet. Waits a moment for slow add-ons.
     private func tryNext() {
         trying?.cancel()
+        let isNext = isPlaying
         trying = Task {
             let start = ContinuousClock.now
-            while !Task.isCancelled {
+            // Pressing Back between two versions ends it.
+            while !Task.isCancelled, isPlaying || !isNext {
                 if store.sections != nil { found = store.lists }
                 let isDone = store.isDone || (store.sections == nil && !found.isEmpty)
                 if isDone || ContinuousClock.now - start > Self.patience {
@@ -209,7 +222,7 @@ struct StreamScreen: View {
 
     private func ended(_ video: Video, _ stream: MediaStream, plays: Bool) {
         // A late answer of one that is gone already.
-        guard playing?.video.id == video.id else { return }
+        guard isPlaying, playing?.video.id == video.id else { return }
         if plays {
             memory.remember(stream, for: playable)
         } else if video.isPick {

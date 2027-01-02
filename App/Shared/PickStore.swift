@@ -30,7 +30,8 @@ final class PickStore {
 
     func picker(for playable: Playable) -> Picker {
         Picker(
-            settings: settings, title: playable.title.name, length: playable.length, before: memory.before(playable))
+            settings: settings, title: playable.title.name, episode: playable.episodeName, length: playable.length,
+            before: memory.before(playable))
     }
 
     func remember(_ stream: MediaStream, for playable: Playable) {

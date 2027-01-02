@@ -55,7 +55,8 @@ private func best(_ picker: Picker, _ names: String...) -> String? {
         ("Home Alone 1990 1080p 7.1 GB", .p1080, .unknown),
         ("Home Alone 1990 4320p Ai Upscale 5.1", .p4320, .surround),
         ("Home.Alone.1990.1080p.DTS-X.mkv", .p1080, .more),
-        ("Show.S05.1080p.WEB.h264", .p1080, .unknown),
+        ("Show.S05.1080p.WEB.h264", .p1080, .unknown), ("Film.1950.2160p.DTS-HD.MA.1.0", .p2160, .stereo),
+        ("Film.1950.1080p.TrueHD.2.0", .p1080, .stereo),
         ("", .unknown, .unknown),
     ] as [(String, Release.Resolution, Release.Sound)])
 func namesTellPictureAndSound(name: String, resolution: Release.Resolution, sound: Release.Sound) {
@@ -113,6 +114,19 @@ func languagesAreRead(name: String, codes: [String]) {
 @Test func theTitleIsNotALanguage() {
     #expect(release("The.Italian.Job.1969.1080p", title: "The Italian Job").languages.isEmpty)
     #expect(release("The.Italian.Job.1969.ITALIAN.1080p", title: "The Italian Job").languages.map(\.code) == ["it"])
+}
+
+@Test func theNameOfAnEpisodeSaysNothing() {
+    let name = "Seinfeld.S02E11.The.Chinese.Restaurant.1080p.BluRay.x264-GRP"
+    #expect(Release(stream(name), title: "Seinfeld", episode: "The Chinese Restaurant").languages.isEmpty)
+    #expect(release(name, title: "Seinfeld").languages.map(\.code) == ["zh"])
+}
+
+@Test func webDLIsNotManyLanguages() {
+    #expect(!release("Film.2024.ITALIAN.1080p.WEB-DL").hasManyLanguages)
+    #expect(release("Film.2024.German.DL.1080p.BluRay").hasManyLanguages)
+    #expect(release("Film.2024.1080p.WEB-DL").group == nil && release("Film.2024.1080p.WEB-NTb").group == "ntb")
+    #expect(picker().ranked([[stream("Film.2024.ITALIAN.1080p.WEB-DL")]]).isEmpty)
 }
 
 // MARK: Picking
@@ -211,6 +225,15 @@ private func episode(_ number: Int) -> Playable {
     let maker = stream("Show.S01E02.720p.WEB-ABC\n💾 1 GB", id: 3)
     let heavy = stream("Show.S01E02.720p.WEB\n💾 90 GB", family: "one", id: 4)
     #expect(picker.ranked([[heavy, other, maker, family]]).map(\.stream.id) == [2, 3, 1, 4])
+}
+
+@Test func theSameReleaseInAnotherLanguageIsNotPicked() {
+    var memory = ReleaseMemory()
+    memory.remember(stream("Show.S01E01.1080p.WEB-ABC", family: "one"), for: episode(1))
+    var picker = picker(title: "Show")
+    picker.before = memory.before(episode(2))
+    let dubbed = stream("Show.S01E02.ITALIAN.1080p.WEB-ABC", family: "one", id: 1)
+    #expect(picker.ranked([[dubbed, stream("Show.S01E02.720p.WEB", id: 2)]]).map(\.stream.id) == [2])
 }
 
 @Test func theMemoryHoldsNoNamesOrLinks() throws {

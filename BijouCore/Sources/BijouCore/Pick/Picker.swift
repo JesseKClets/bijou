@@ -14,6 +14,8 @@ public struct Picker: Sendable {
     public var settings: PickSettings
     /// The film's own name.
     public var title: String
+    /// The episode's own name.
+    public var episode: String?
     /// Of the film, in seconds.
     public var length: Double?
     /// In bits per second.
@@ -22,11 +24,12 @@ public struct Picker: Sendable {
     public var before: ReleaseMemory.Before
 
     public init(
-        settings: PickSettings, title: String, length: Double? = nil, speed: Double? = nil,
+        settings: PickSettings, title: String, episode: String? = nil, length: Double? = nil, speed: Double? = nil,
         before: ReleaseMemory.Before = .init()
     ) {
         self.settings = settings
         self.title = title
+        self.episode = episode
         self.length = length
         self.speed = speed
         self.before = before
@@ -42,7 +45,7 @@ public struct Picker: Sendable {
     }
 
     private func judge(_ stream: MediaStream, order: Int) -> (key: [Double], pick: Pick)? {
-        let release = Release(stream, title: title)
+        let release = Release(stream, title: title, episode: episode)
         guard release.isReady != false, !release.isSample else { return nil }
 
         let need = length.flatMap { length in release.size.map { $0 * 8 / max(length, 1) } }
@@ -50,11 +53,11 @@ public struct Picker: Sendable {
         let most: Release.Resolution = settings.quality == .p2160 ? .p2160 : .p1080
         let isTooSharp = release.resolution > most
 
-        // What the user watched before was fine, also if Bijou would not have picked it.
+        // Exactly what the user watched before is fine, also if Bijou would not have picked it.
         let familiar = before.rank(of: stream, release)
         let isSame = familiar == 0 || (familiar < ReleaseMemory.Before.unknown && !isTooHeavy && !isTooSharp)
         let language = languageRank(release)
-        guard isSame || (!release.isCinemaRecording && !release.is3D && language != nil) else { return nil }
+        guard familiar == 0 || (!release.isCinemaRecording && !release.is3D && language != nil) else { return nil }
 
         let key: [Double] = [
             isSame ? Double(familiar) : Double(ReleaseMemory.Before.unknown),

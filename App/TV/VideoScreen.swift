@@ -109,7 +109,8 @@ struct VideoScreen: View {
             withAnimation { showsSound = false }
         }
         .onChange(of: player.status) { _, status in
-            guard status == .ended else { return }
+            // A clip that ends at once is for `watchStart`, which goes on to the next version.
+            guard status == .ended, hasResult || !video.isPick else { return }
             remember(ended: true)
             dismiss()
         }
@@ -124,14 +125,26 @@ struct VideoScreen: View {
     private func watchStart() async {
         guard let playable = video.playable else { return }
         let length = playable.length ?? watched.history.entries.first { $0.id == playable.id }?.duration
-        let start = ContinuousClock.now
+        let step = 0.2
+        var loading = 0.0
+        var playing = 0.0
         while !Task.isCancelled {
-            if player.status == .failed { return finish(false) }
-            if player.status != .loading, player.duration > 0 {
-                return finish(!Tries.isWaitingClip(player.duration, length: length))
+            switch player.status {
+            case .failed: return finish(false)
+            case .loading:
+                // Not while the user is in another app.
+                if scenePhase == .active { loading += step }
+                if video.isPick, loading > 30 { return finish(false) }
+            case .playing, .paused, .ended:
+                if player.duration > 0 {
+                    return finish(!Tries.isWaitingClip(player.duration, length: length))
+                }
+                if player.status == .ended { return finish(false) }
+                // Some servers never say how long it is.
+                playing += step
+                if playing > 5 { return finish(true) }
             }
-            if video.isPick, ContinuousClock.now - start > .seconds(30) { return finish(false) }
-            try? await Task.sleep(for: .milliseconds(200))
+            try? await Task.sleep(for: .seconds(step))
         }
     }
 

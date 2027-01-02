@@ -56,6 +56,8 @@ public struct Playable: Sendable, Hashable, Codable {
     public let episode: String?
     /// In seconds, if known.
     public var length: Double?
+    /// What the episode is called.
+    public var episodeName: String?
 
     public var kind: TitleKind { title.kind }
     public var name: String { [title.name, episode].compactMap { $0 }.joined(separator: ", ") }
@@ -68,7 +70,9 @@ public struct Playable: Sendable, Hashable, Codable {
     }
 
     public init(_ episode: Episode, of series: Title, length: Double? = nil) {
-        self.length = length
+        // Specials can be much shorter than the series says.
+        self.length = episode.season == 0 ? nil : length
+        episodeName = episode.name
         id = episode.id
         title = series
         self.episode = "\(episode.season == 0 ? "Special" : "Season \(episode.season), Episode") \(episode.number)"

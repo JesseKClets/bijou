@@ -32,14 +32,17 @@ public struct Release: Sendable, Equatable {
     /// Who made it.
     public internal(set) var group: String?
 
-    /// - Parameter title: The film's own name. Its words say nothing about the version.
-    public init(_ stream: MediaStream, title: String) {
+    /// - Parameters:
+    ///   - title: The film's own name. Its words say nothing about the version.
+    ///   - episode: The episode's own name, which comes after the number. So "The Chinese Restaurant" is not in Chinese.
+    public init(_ stream: MediaStream, title: String, episode: String? = nil) {
         let details = (stream.details ?? "").split(whereSeparator: \.isNewline).map(String.init)
         // Lines with numbers about the torrent hold no facts about the video, only the size.
         let lines = [stream.filename].compactMap { $0 } + details.filter { !$0.contains("👤") && !$0.contains("⚙") }
         let titleWords = Set(Words.split(title))
+        let episodeWords = Set(Words.split(episode ?? ""))
         // The file's own name knows best, and the add-on's label the least.
-        let parts = (lines + [stream.name]).map { Words($0, title: titleWords) }
+        let parts = (lines + [stream.name]).map { Words($0, title: titleWords, episode: episodeWords) }
 
         resolution = parts.lazy.compactMap(\.resolution).first ?? .unknown
         sound = parts.map(\.sound).filter { $0 != .unknown }.max() ?? .unknown
@@ -62,7 +65,7 @@ public struct Release: Sendable, Equatable {
         "hdtc", "telecine", "pdvd", "predvd", "predvdrip",
     ]
     private static let threeD: Set = ["3d", "sbs", "hsbs", "fsbs", "hou", "htab", "halfsbs", "halfou", "bd3d", "3dbd"]
-    private static let dubbed: Set = ["dub", "dubbed", "dubbing", "mvo", "avo", "dvo", "multidub", "дубляж"]
+    private static let dubbed: Set = ["dub", "dubbed", "dubbing", "multidub"]
 
     /// Torrentio writes `[TB+]` for ready and `[TB download]` for not ready. Others use little pictures.
     private static func isReady(_ name: String) -> Bool? {
@@ -114,7 +117,9 @@ public struct Release: Sendable, Equatable {
         guard let dash = name.lastIndex(of: "-") else { return nil }
         let group = name[name.index(after: dash)...]
         guard (2...20).contains(group.count), group.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" }),
-            group.contains(where: \.isLetter)
+            group.contains(where: \.isLetter),
+            // "WEB-DL" and "Blu-ray" at the end are not people.
+            !["dl", "ray", "rip", "hd", "ma", "sub", "subs"].contains(group.lowercased())
         else { return nil }
         return group.lowercased()
     }
@@ -127,7 +132,7 @@ struct Words {
     /// So the film "Cam" is not a cinema recording, and "Cam 2018 CAM" is.
     private let telling: [String]
 
-    init(_ line: String, title: Set<String>) {
+    init(_ line: String, title: Set<String>, episode: Set<String> = []) {
         let line = line.replacing(#/\.(mkv|mp4|avi|m4v|ts|m2ts|webm)\s*$/#.ignoresCase(), with: "")
             .replacing(#/\d+(?:[.,]\d+)?\s?[TGMKtgmk][iI]?[bB]\b/#, with: " ")
         all = Self.split(line)
@@ -136,7 +141,9 @@ struct Words {
                 !title.contains(word)
                     && (Self.resolution(word) != nil || word.wholeMatch(of: #/(19|20)\d\d|s\d+e\d+/#) != nil)
             } ?? all.endIndex
-        telling = all.enumerated().filter { $0.offset > start || !title.contains($0.element) }.map(\.element)
+        telling = all.enumerated()
+            .filter { ($0.offset > start || !title.contains($0.element)) && !episode.contains($0.element) }
+            .map(\.element)
     }
 
     static func split(_ text: String) -> [String] {
@@ -179,8 +186,10 @@ struct Words {
         {
             return .more
         }
-        if channels("5") || has(["ddp51", "dd51", "aac51", "6ch", "truehd", "dts", "dtshd"]) { return .surround }
-        return channels("2", "0") || channels("1", "0") ? .stereo : .unknown
+        if channels("5") || has(["ddp51", "dd51", "aac51", "6ch"]) { return .surround }
+        // Old films can have DTS in mono.
+        if channels("2", "0") || channels("1", "0") { return .stereo }
+        return has(["truehd", "dts", "dtshd"]) ? .surround : .unknown
     }
 
     /// "DDP5.1" and "MA 5 1" both become a word that ends in 5, and then a 1.
@@ -194,7 +203,10 @@ struct Words {
     // MARK: Language
 
     var hasManyLanguages: Bool {
-        if has(["multi", "multidub", "dual", "dl"]) {
+        if has(["multi", "multidub", "dual"])
+            // German releases say "DL" for two languages, but "WEB-DL" is something else.
+            || zip([""] + telling, telling).contains(where: { $0 != "web" && $1 == "dl" })
+        {
             // "Multi Subs" says nothing about the sound.
             return !zip(telling, telling.dropFirst()).contains { $0 == "multi" && Self.subtitles.contains($1) }
         }
@@ -236,7 +248,8 @@ struct Words {
         "eng": "en", "english": "en", "ita": "it", "italian": "it", "italiano": "it", "fre": "fr", "fra": "fr",
         "french": "fr", "truefrench": "fr", "vff": "fr", "vfi": "fr", "vfq": "fr", "vf2": "fr", "ger": "de",
         "german": "de", "deutsch": "de", "esp": "es", "spanish": "es", "castellano": "es", "latino": "es", "lat": "es",
-        "espanol": "es", "español": "es", "rus": "ru", "russian": "ru", "ukr": "uk", "ukrainian": "uk", "hin": "hi",
+        "espanol": "es", "español": "es", "rus": "ru", "mvo": "ru", "avo": "ru", "dvo": "ru", "russian": "ru",
+        "ukr": "uk", "ukrainian": "uk", "hin": "hi",
         "hindi": "hi", "tamil": "ta", "telugu": "te", "malayalam": "ml", "kannada": "kn", "bengali": "bn",
         "pol": "pl", "polish": "pl", "lektor": "pl", "dublado": "pt", "dublagem": "pt", "portuguese": "pt",
         "portugues": "pt", "dutch": "nl", "nld": "nl", "flemish": "nl", "danish": "da", "swedish": "sv", "swe": "sv",
