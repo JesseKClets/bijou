@@ -22,27 +22,27 @@ struct PickForm: View {
         @Bindable var picks = picks
         List {
             Section {
-                Picker("Highest quality", selection: $picks.settings.quality) {
+                question("Highest quality", $picks.settings.quality) {
                     Text("4K").tag(PickSettings.Quality.p2160)
                     Text("1080p").tag(PickSettings.Quality.p1080)
                 }
-                Picker("Where does your sound come from?", selection: isReceiver) {
+                question("Where does your sound come from?", isReceiver) {
                     Text("TV").tag(false)
                     Text("Soundbar or receiver").tag(true)
                 }
                 if picks.settings.speakers.isReceiver {
-                    Picker("How many speakers?", selection: $picks.settings.speakers) {
+                    question("How many speakers?", $picks.settings.speakers) {
                         Text("Two").tag(PickSettings.Speakers.two)
                         Text("5.1").tag(PickSettings.Speakers.surround)
                         Text("7.1 / Atmos").tag(PickSettings.Speakers.atmos)
                     }
                     Button("Test Speakers") { testsSound = true }
                 }
-                Picker("Language", selection: $picks.settings.language) {
+                question("Language", $picks.settings.language) {
                     ForEach(Language.common, id: \.self) { Text($0.name).tag($0) }
                 }
                 if !isSetup {
-                    Picker("File size", selection: $picks.settings.fileSize) {
+                    question("File size", $picks.settings.fileSize) {
                         Text("Automatic").tag(PickSettings.FileSize.automatic)
                         Text("Smaller").tag(PickSettings.FileSize.smaller)
                         Text("Best quality").tag(PickSettings.FileSize.best)
@@ -59,5 +59,14 @@ struct PickForm: View {
             SoundTestApp(player: player).onDisappear { player.stop() }.presentationBackground(.black)
         }
         .saysReady(isSetup ? "setup" : "choices", true)
+    }
+
+    /// A menu alone only shows the answer.
+    private func question<Value: Hashable>(
+        _ text: String, _ answer: Binding<Value>, @ViewBuilder answers: () -> some View
+    ) -> some View {
+        LabeledContent(text) {
+            Picker(text, selection: answer, content: answers).labelsHidden()
+        }
     }
 }
