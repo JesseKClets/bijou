@@ -443,7 +443,7 @@ private struct OwnPicture: View {
                 case .right: skip(10)
                 default:
                     touched = .now
-                    showsTracks = player.tracks.hasSubtitles || player.tracks.sounds.count > 1 || !video.about.isEmpty
+                    showsTracks = true
                 }
             }
             .sheet(isPresented: $showsTracks) {

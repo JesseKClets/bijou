@@ -93,6 +93,16 @@ struct TrackList: View {
                     }
                 }
             }
+            // For the sound test of our own player.
+            Section("Sound Details") {
+                Button {
+                    dismiss()
+                } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(player.facts()) { Text("\($0.name): \($0.value)").font(.caption) }
+                    }
+                }
+            }
             if !video.about.isEmpty {
                 // A button, because a list only scrolls to what can have the focus.
                 Section("Version") {

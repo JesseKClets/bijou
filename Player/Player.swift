@@ -72,8 +72,9 @@ final class Player: ObservableObject {
 
     init(screen: Screen = .own) {
         self.screen = screen
-        // AVPlayerViewController does this itself, see "Who owns the audio session" in the host guide.
-        engine.nativeAudioSessionActivationEnabled = screen == .own
+        // Without AVPlayerViewController nobody else does it, see "Who owns the audio session" in the host guide.
+        // It happens after the TV has switched its picture mode, and right before the sound starts.
+        engine.nativeAudioSessionActivationEnabled = true
         engine.deactivatesAudioSessionOnStop = true
         let log = Self.log
         // Called from any thread.
@@ -88,7 +89,8 @@ final class Player: ObservableObject {
             .sink { [weak self] isGone in if isGone { self?.keepSpot() } }
             .store(in: &leaving)
         engine.$currentAVPlayer.assign(to: &$systemPlayer)
-        engine.$videoRoute.map { $0 == .software || $0 == .audio }.removeDuplicates().assign(to: &$drawsOwnPicture)
+        // For every film now. Apple's player screen is only still in the code.
+        drawsOwnPicture = true
         engine.$playbackPhase.compactMap(Self.status).removeDuplicates().assign(to: &$status)
         engine.$audioTracks.combineLatest(engine.$activeAudioTrackIndex, engine.$audioDelivery)
             .map { tracks, active, delivery in
