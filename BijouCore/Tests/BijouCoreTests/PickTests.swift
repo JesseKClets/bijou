@@ -331,6 +331,12 @@ private func sound(_ language: String?, _ title: String? = nil) -> MediaTrack {
     #expect(picker(language: "nl").otherLanguage(in: [sound("pol")])?.code == "pl")
 }
 
+@Test func theUsersLanguageStarts() {
+    #expect(picker().spoken(chosen: nil).map(\.code) == ["en"])
+    #expect(picker(language: "nl").spoken(chosen: nil).map(\.code) == ["nl", "en"])
+    #expect(picker().spoken(chosen: Language("ko")).map(\.code) == ["ko", "en"])
+}
+
 @Test func aSeriesInAnotherLanguageIsRemembered() throws {
     var memory = ReleaseMemory()
     memory.remember(stream("Show.S01E01.1080p"), for: episode(1), in: Language("ko"))
@@ -423,9 +429,32 @@ func versionsHaveShortNames(details: String, label: String) {
     #expect(Release(stream(details, "[TB+] Torrentio"), title: "Home Alone").label == label)
 }
 
+@Test func theUsersLanguageIsNamedFirst() {
+    func about(_ details: String, _ wanted: String = "en") -> String? {
+        Release(stream(details), title: "Film").about(for: Language(wanted)!)
+    }
+    #expect(about("Film.1080p\n🇧🇬 / 🇬🇧") == "English, Bulgarian")
+    #expect(about("Film.2023.Ger.Fre.Eng.Ita.Esp.1080p") == "English and 4 more")
+    #expect(about("Film.2023.Ger.Fre.Eng.Ita.Dutch.1080p", "nl") == "Dutch, English and 3 more")
+    #expect(about("Film.2023.Ger.Fre.Ita.Esp.1080p") == "German and 3 more")
+}
+
+// As Torrentio really sends them.
+@Test func flagsOfSubtitlesAreNotTheSound() {
+    let many = "Film 2023 1080p WEBRip 6CH x265 HEVC-PSA\n👤 55 💾 2.95 GB ⚙️ Site\n🇬🇧 / 🇯🇵 / 🇮🇹 / 🇵🇹 / 🇪🇸 / 🇰🇷 / 🇨🇳 / 🇧🇬 / 🇭🇷"
+    let nordic = "Film 2023 NORDIC DTS 1080p BluRay\n👤 13 💾 9.94 GB ⚙️ Site\nMulti Subs / 🇩🇰 / 🇫🇮 / 🇸🇪 / 🇳🇴"
+    for details in [many, nordic] {
+        let release = Release(stream(details), title: "Film")
+        #expect(release.flags.isEmpty && release.about(for: .english) == nil)
+        #expect(best(picker(title: "Film"), details) == details)
+    }
+    // Only a few, so these are the sound.
+    #expect(release("Film 2023 1080p\n🇵🇱", title: "Film").flags.map(\.code) == ["pl"])
+}
+
 @Test func whatToKnowBeforeChoosing() {
     func about(_ details: String, _ name: String = "[TB+] T") -> String? {
-        Release(stream(details, name), title: "Home Alone").about
+        Release(stream(details, name), title: "Home Alone").about(for: .english)
     }
     #expect(about("Home.Alone.1990.1080p") == nil)
     #expect(about("Home.Alone.1990.HDCAM", "[TB download] T") == "Not ready yet · Cinema recording")

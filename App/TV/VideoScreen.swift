@@ -69,9 +69,11 @@ struct VideoScreen: View {
             .ignoresSafeArea()
             .task(id: attempt) {
                 let start = failedAt ?? video.start ?? video.playable.flatMap(watched.history.position)
+                let choice = video.playable.map { memory.choice(for: $0.title.id) } ?? .init()
                 await player.play(
                     video.url, headers: video.headers, name: video.name, from: start,
-                    choice: video.playable.map { memory.choice(for: $0.title.id) } ?? .init())
+                    choice: choice,
+                    speaking: video.playable.map { picks.picker(for: $0).spoken(chosen: choice.audio) } ?? [])
             }
             .task(id: attempt) {
                 guard let playable = video.playable, player.tracks.groups.isEmpty else { return }

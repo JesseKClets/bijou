@@ -378,12 +378,13 @@ private struct VersionRow: View {
     let stream: MediaStream
     let playable: Playable
     var why: String?
+    @Environment(PickStore.self) private var memory
 
     var body: some View {
         let release = Release(stream, title: playable.title.name, episode: playable.episodeName)
         VStack(alignment: .leading, spacing: 6) {
             Text(release.label).font(.headline)
-            if let line = why ?? release.about {
+            if let line = why ?? release.about(for: memory.settings.language) {
                 Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }

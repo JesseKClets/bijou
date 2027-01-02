@@ -122,6 +122,16 @@ public struct Picker: Sendable {
         }
     }
 
+    /// Which sound track a video starts with, the best first: what the user chose for this film, then their own
+    /// language, and English because nearly everything is made in it. Without any of these the file decides.
+    public func spoken(chosen: Language?) -> [Language] {
+        var found: [Language] = []
+        for language in [chosen, settings.language, .english].compactMap({ $0 }) where !found.contains(language) {
+            found.append(language)
+        }
+        return found
+    }
+
     /// What the video speaks, if that is surely not what the user wants. Names often leave it out, the tracks do not.
     /// - Parameters:
     ///   - sounds: The tracks inside the video.

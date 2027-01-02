@@ -153,7 +153,8 @@ final class Player: ObservableObject {
 
     /// Plays a stream in Apple's player. `url` and `headers` can hold a key.
     func play(
-        _ url: URL, headers: [String: String], name: String, from start: Double? = nil, choice: TrackChoice = .init()
+        _ url: URL, headers: [String: String], name: String, from start: Double? = nil, choice: TrackChoice = .init(),
+        speaking languages: [Language] = []
     )
         async
     {
@@ -171,8 +172,8 @@ final class Player: ObservableObject {
         var options = LoadOptions()
         options.httpHeaders = headers
         options.matchContentEnabled = Self.matchesContent
-        // Only after the user picked a sound track once. Otherwise the file decides, as always.
-        if let audio = choice.audio { options.preferredAudioLanguages = [audio.code] }
+        // The first one that the file has. Without any of them the file decides.
+        options.preferredAudioLanguages = languages.map(\.code)
         do {
             try await engine.load(url: url, startPosition: start, options: options)
             isLoaded = true
