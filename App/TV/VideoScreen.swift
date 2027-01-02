@@ -170,7 +170,7 @@ private struct OwnPicture: View {
 
     var body: some View {
         PlayerSurface(player: player)
-            .overlay { SubtitleView(player: player) }
+            .overlay { SubtitleView(player: player, isRaised: showsControls || player.status == .paused) }
             .overlay(alignment: .bottom) {
                 if showsControls || player.status == .paused { controls }
             }
@@ -196,7 +196,6 @@ private struct OwnPicture: View {
                 }
             }
             .sheet(isPresented: $showsTracks) { TrackList(player: player) }
-            .accessibilityAction(named: "Subtitles and Audio") { showsTracks = true }
             #if DEBUG
                 // `-tracklist YES` at launch opens the list, for screenshots.
                 .onChange(of: player.tracks.groups.isEmpty, initial: true) { _, isEmpty in
@@ -213,6 +212,7 @@ private struct OwnPicture: View {
             .accessibilityValue(player.status == .paused ? "Paused" : "Playing")
             .accessibilityAddTraits(.isButton)
             .accessibilityAdjustableAction { skip($0 == .increment ? 10 : -10) }
+            .accessibilityAction(named: "Subtitles and Audio") { showsTracks = true }
     }
 
     private var controls: some View {

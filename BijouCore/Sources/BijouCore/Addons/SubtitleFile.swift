@@ -44,6 +44,9 @@ public struct SubtitleGroup: Sendable, Equatable, Identifiable {
     public static func groups(_ files: [SubtitleFile], for video: String, preferring: [Language]) -> [SubtitleGroup] {
         let wanted = words(video)
         func match(_ file: SubtitleFile) -> Int { words(file.release ?? "").intersection(wanted).count }
+        // Two add-ons can have the same file.
+        var seen = Set<URL>()
+        let files = files.filter { seen.insert($0.url).inserted }
         return Dictionary(grouping: files, by: \.language).map { language, files in
             let ranked = files.map { (file: $0, match: match($0)) }.enumerated()
                 .sorted { ($1.element.match, $0.offset) < ($0.element.match, $1.offset) }

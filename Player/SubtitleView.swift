@@ -6,7 +6,13 @@ import SwiftUI
 struct SubtitleView: View {
     @StateObject private var feed: SubtitleFeed
 
-    init(player: Player) { _feed = StateObject(wrappedValue: SubtitleFeed(player.engine)) }
+    /// Above our own controls.
+    private let isRaised: Bool
+
+    init(player: Player, isRaised: Bool = false) {
+        _feed = StateObject(wrappedValue: SubtitleFeed(player.engine))
+        self.isRaised = isRaised
+    }
 
     var body: some View {
         GeometryReader { screen in
@@ -24,7 +30,8 @@ struct SubtitleView: View {
                     Spacer()
                     lines(feed.texts.filter { !$0.isAtTop }, height: screen.size.height)
                 }
-                .padding(.vertical, screen.size.height * 0.06)
+                .padding(.top, screen.size.height * 0.06)
+                .padding(.bottom, screen.size.height * (isRaised ? 0.27 : 0.06))
                 .frame(maxWidth: .infinity)
             }
         }
@@ -110,7 +117,13 @@ private final class SubtitleFeed: ObservableObject {
         let video = CGSize(width: shown.width * scale, height: shown.height * scale)
         var canvas = video
         if image.canvasSize.width > 0, image.canvasSize.height > 0 {
-            canvas.height = image.canvasSize.height * coded.width / image.canvasSize.width * video.height / coded.height
+            let aspect = image.canvasSize.width / image.canvasSize.height
+            if aspect > shown.width / shown.height {
+                // An old film without the black bars on the sides.
+                canvas.width = video.height * aspect
+            } else {
+                canvas.height = coded.width / aspect * video.height / coded.height
+            }
         }
         return image.position.scaled(
             to: CGRect(

@@ -24,6 +24,7 @@ final class TrackStore {
     }
 
     func remember(_ choice: TrackChoice, for title: Title.ID) {
+        guard choice != self.choice(for: title) else { return }
         memory.remember(choice, for: title)
         if let json = try? memory.json() { UserDefaults.standard.set(json, forKey: Self.key) }
     }

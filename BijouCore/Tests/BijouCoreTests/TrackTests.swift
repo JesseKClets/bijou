@@ -85,7 +85,7 @@ private func fixture(_ name: String) throws -> Data {
         """
     let files = try SubtitleFile.list(json: Data(json.utf8))
     #expect(files.map(\.url.path) == ["/1"])
-    #expect(SubtitleGroup.groups(files, for: "", preferring: []).count == 1)
+    #expect(SubtitleGroup.groups(files + files, for: "", preferring: []).map(\.files.count) == [1])
     #expect(throws: (any Error).self) { try SubtitleFile.list(json: Data("[]".utf8)) }
 }
 
