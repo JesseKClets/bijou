@@ -1,4 +1,4 @@
-import BijouCore
+import PlayerRules
 import Testing
 
 @Test func subtitlesMoveInHalfSeconds() {

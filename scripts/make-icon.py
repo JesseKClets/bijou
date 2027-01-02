@@ -11,8 +11,8 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent / "App/TV/Assets.xcassets/App Icon & Top Shelf Image.brandassets"
 INFO = {"author": "xcode", "version": 1}
 
-# The finished drawing, one image per layer, 2000 x 1200: blue, the disc with its light beam, the sound waves and hub.
-ART = {name: Image.open(ROOT.parents[3] / "design/icon" / f"{name}.png") for name in ("back", "disc", "front")}
+# The finished drawing, one image per layer, 2000 x 1200: dark grey, the shadow, the disc.
+ART = {name: Image.open(ROOT.parents[3] / "design/icon" / f"{name}.png") for name in ("back", "shadow", "disc")}
 
 
 def drawing(name):
@@ -35,7 +35,7 @@ def image_set(folder, size, scales, draw):
 
 
 def image_stack(name, size, scales):
-    layers = {"Front": drawing("front"), "Middle": drawing("disc"), "Back": drawing("back")}
+    layers = {"Front": drawing("disc"), "Middle": drawing("shadow"), "Back": drawing("back")}
     for layer, draw in layers.items():
         folder = ROOT / name / f"{layer}.imagestacklayer"
         write_json(folder)
@@ -43,18 +43,15 @@ def image_stack(name, size, scales):
     write_json(ROOT / name, layers=[{"filename": f"{layer}.imagestacklayer"} for layer in layers])
 
 
-def shelf(size):
-    image = ART["back"].resize(size, Image.LANCZOS).convert("RGBA")
-    art = (size[1] * 4 // 3, size[1] * 4 // 5)
-    for name in ("disc", "front"):
-        image.alpha_composite(drawing(name)(art), ((size[0] - art[0]) // 2, (size[1] - art[1]) // 2))
-    return image.convert("RGB")
+def banner(name):
+    image = Image.open(ROOT.parents[3] / "design/icon" / f"{name}.png")
+    return lambda size: image.resize(size, Image.LANCZOS)
 
 
 image_stack("App Icon.imagestack", (400, 240), (1, 2))
 image_stack("App Icon - App Store.imagestack", (1280, 768), (1,))
-image_set(ROOT / "Top Shelf Image.imageset", (1920, 720), (1, 2), shelf)
-image_set(ROOT / "Top Shelf Image Wide.imageset", (2320, 720), (1, 2), shelf)
+image_set(ROOT / "Top Shelf Image.imageset", (1920, 720), (1, 2), banner("banner"))
+image_set(ROOT / "Top Shelf Image Wide.imageset", (2320, 720), (1, 2), banner("banner-wide"))
 write_json(ROOT, assets=[
     {"filename": "App Icon.imagestack", "idiom": "tv", "role": "primary-app-icon", "size": "400x240"},
     {"filename": "App Icon - App Store.imagestack", "idiom": "tv", "role": "primary-app-icon", "size": "1280x768"},

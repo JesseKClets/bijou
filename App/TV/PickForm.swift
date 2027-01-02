@@ -1,4 +1,5 @@
 import BijouCore
+import BijouPlayer
 import SwiftUI
 
 /// What Bijou should pick. Once at the start, and later under Settings.

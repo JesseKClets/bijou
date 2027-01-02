@@ -1,4 +1,5 @@
 import BijouCore
+import BijouPlayer
 import SwiftUI
 
 /// The top bar.

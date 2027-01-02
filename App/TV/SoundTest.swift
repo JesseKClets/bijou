@@ -1,3 +1,4 @@
+import BijouPlayer
 import SwiftUI
 
 /// Does real 5.1 reach the receiver? Plain on purpose.

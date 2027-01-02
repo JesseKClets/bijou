@@ -1,14 +1,44 @@
 import AetherEngine
-import AVKit
-import BijouCore
+import AVFoundation
 import Combine
+import MediaPlayer
+import PlayerRules
+import UIKit
 import os
-import SwiftUI
+
+/// What to play. The app knows where it comes from, and the player does not.
+public struct PlayerVideo: Sendable {
+    /// Can hold a key. Never show or log it.
+    public let url: URL
+    public var headers: [String: String]
+    public let title: String
+    /// Such as the season and episode.
+    public let subtitle: String?
+    /// In seconds.
+    public var start: Double?
+    /// What the user picked the last time.
+    public var choice: TrackChoice
+    /// The languages to speak, the best first. Without any of them the file decides.
+    public var languages: [Language]
+
+    public init(
+        url: URL, headers: [String: String] = [:], title: String, subtitle: String? = nil, start: Double? = nil,
+        choice: TrackChoice = .init(), languages: [Language] = []
+    ) {
+        self.url = url
+        self.headers = headers
+        self.title = title
+        self.subtitle = subtitle
+        self.start = start
+        self.choice = choice
+        self.languages = languages
+    }
+}
 
 /// The only code that knows AetherEngine, so it can be replaced.
 @MainActor
-final class Player: ObservableObject {
-    enum AudioMode {
+public final class Player: ObservableObject {
+    public enum AudioMode {
         /// The engine's defaults.
         case standard
         /// Dolby Digital and DTS go out untouched, disguised as stereo PCM. Experimental.
@@ -16,49 +46,52 @@ final class Player: ObservableObject {
         case untouched
     }
 
-    enum Screen {
-        /// Only `PlayerSurface` shows the picture.
-        case own
-        /// Apple's `AVPlayerViewController` shows `systemPlayer`, except when `drawsOwnPicture` says it cannot.
-        case system
+    public enum Use {
+        /// Only the picture, for the sound test.
+        case test
+        /// With everything a film needs, for `PlayerView`.
+        case film
     }
 
-    enum Status { case loading, playing, paused, ended, failed }
+    public enum Status: Sendable { case loading, playing, paused, ended, failed }
 
-    struct Fact: Identifiable {
-        let name: String
-        let value: String
-        var id: String { name }
+    public struct Fact: Identifiable {
+        public let name: String
+        public let value: String
+        public var id: String { name }
     }
 
     /// The engine's own words, which can contain a link. Only for the sound test, which plays files in the app.
-    @Published private(set) var errorText: String?
-    @Published private(set) var status = Status.loading
-    @Published private(set) var systemPlayer: AVPlayer?
-    /// The engine decodes this video itself, and Apple's player would stay black.
-    @Published private(set) var drawsOwnPicture = false
+    @Published public private(set) var errorText: String?
+    @Published public private(set) var status = Status.loading
+    /// It stopped to load, or it is on its way to another spot.
+    @Published private(set) var isWaiting = false
     /// What the sound in the file is, such as "Dolby 5.1".
-    @Published private(set) var sound: String?
-    @Published private(set) var tracks = Tracks()
+    @Published public private(set) var sound: String?
+    @Published public private(set) var tracks = Tracks()
     /// What the user picked, to start with and to remember.
-    @Published private(set) var choice = TrackChoice()
+    @Published public private(set) var choice = TrackChoice()
 
     /// The video keeps stopping to load, so a smaller version would be better.
-    @Published private(set) var keepsWaiting = false
-    var hadToWait: Bool { waits.hadToWait }
+    @Published public private(set) var keepsWaiting = false
+    public var hadToWait: Bool { waits.hadToWait }
     /// What the connection reached at its best while playing.
-    var speed: Double? { speedMeter.speed }
+    public var speed: Double? { speedMeter.speed }
     private var speedMeter = SpeedMeter(span: 5)
     private var waits = WaitCounter()
 
     let engine = AetherEngine()
-    private let screen: Screen
+    /// For the simulator check.
+    @Published public private(set) var hasShownSubtitles = false
     /// Moves the subtitles for this video only.
     @Published var shift = SubtitleShift.none {
         didSet { readSubtitlesAhead() }
     }
-    private var skipTarget: Double?
-    private var skipping: Task<Void, Never>?
+    /// Where a jump goes that is not there yet.
+    private(set) var target: Double?
+    private var jumping: Task<Void, Never>?
+    /// It plays as soon as the jump is done.
+    private(set) var playsAfterJump = false
     private var leaving: Set<AnyCancellable> = []
     private var watching: Set<AnyCancellable> = []
     private var isLoaded = false
@@ -70,15 +103,15 @@ final class Player: ObservableObject {
     private var leftAt: Double?
     private static let log = PlayerLog()
 
-    init(screen: Screen = .own) {
-        self.screen = screen
-        // AVPlayerViewController does this itself, see "Who owns the audio session" in the host guide.
-        engine.nativeAudioSessionActivationEnabled = screen == .own
+    public init(for use: Use = .test) {
+        // Nobody else does it, see "Who owns the audio session" in the host guide.
+        // It happens after the TV has switched its picture mode, and right before the sound starts.
+        engine.nativeAudioSessionActivationEnabled = true
         engine.deactivatesAudioSessionOnStop = true
         let log = Self.log
         // Called from any thread.
         EngineLog.handler = { @Sendable line in log.add(line) }
-        guard screen == .system else { return }
+        guard use == .film else { return }
         // tvOS takes the video away when the user leaves the app. It comes back paused, at the same spot.
         engine.automaticallyRestoresForegroundVideo = true
         NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)
@@ -87,8 +120,17 @@ final class Player: ObservableObject {
         engine.$needsForegroundVideoRestore.removeDuplicates()
             .sink { [weak self] isGone in if isGone { self?.keepSpot() } }
             .store(in: &leaving)
-        engine.$currentAVPlayer.assign(to: &$systemPlayer)
-        engine.$videoRoute.map { $0 == .software || $0 == .audio }.removeDuplicates().assign(to: &$drawsOwnPicture)
+        // So Siri and the iPhone know what is on, and can play and pause it.
+        engine.ownsVideoNowPlayingSession = true
+        engine.ownsVideoNowPlayingCommands = true
+        engine.ownsSoftwareNowPlaying = true
+        engine.$playbackPhase.map { phase in
+            switch phase {
+            case .seeking, .rebuffering, .stalled: true
+            default: false
+            }
+        }
+        .removeDuplicates().assign(to: &$isWaiting)
         engine.$playbackPhase.compactMap(Self.status).removeDuplicates().assign(to: &$status)
         engine.$audioTracks.combineLatest(engine.$activeAudioTrackIndex, engine.$audioDelivery)
             .map { tracks, active, delivery in
@@ -133,7 +175,7 @@ final class Player: ObservableObject {
         }
     }
 
-    func play(_ url: URL, audio: AudioMode) async {
+    public func play(_ url: URL, audio: AudioMode) async {
         // Stop was pressed before this began.
         guard !Task.isCancelled else { return }
         errorText = nil
@@ -151,31 +193,23 @@ final class Player: ObservableObject {
         }
     }
 
-    /// Plays a stream in Apple's player. `url` and `headers` can hold a key.
-    func play(
-        _ url: URL, headers: [String: String], name: String, from start: Double? = nil, choice: TrackChoice = .init(),
-        speaking languages: [Language] = []
-    )
-        async
-    {
+    public func play(_ video: PlayerVideo) async {
         guard !Task.isCancelled else { return }
-        self.choice = choice
+        choice = video.choice
         Self.log.start(recording: false)
-        for secret in [url.absoluteString, url.path(percentEncoded: true)] + headers.values {
+        for secret in [video.url.absoluteString, video.url.path(percentEncoded: true)] + video.headers.values {
             EngineLog.registerSecret(secret)
         }
-        let title = AVMutableMetadataItem()
-        title.identifier = .commonIdentifierTitle
-        title.value = name as NSString
-        title.extendedLanguageTag = "und"
-        engine.setExternalMetadata([title])
+        var about: [String: Any] = [MPMediaItemPropertyTitle: video.title]
+        about[MPMediaItemPropertyArtist] = video.subtitle
+        engine.setNowPlayingInfo(about)
         var options = LoadOptions()
-        options.httpHeaders = headers
+        options.httpHeaders = video.headers
         options.matchContentEnabled = Self.matchesContent
         // The first one that the file has. Without any of them the file decides.
-        options.preferredAudioLanguages = languages.map(\.code)
+        options.preferredAudioLanguages = video.languages.map(\.code)
         do {
-            try await engine.load(url: url, startPosition: start, options: options)
+            try await engine.load(url: video.url, startPosition: video.start, options: options)
             isLoaded = true
             showRememberedSubtitles()
         } catch is CancellationError {
@@ -185,22 +219,14 @@ final class Player: ObservableObject {
         }
     }
 
-    func choose(sound track: MediaTrack) {
+    public func choose(sound track: MediaTrack) {
         guard track.id != tracks.sound else { return }
         if let language = track.language { choice.audio = language }
         engine.selectAudioTrack(index: track.id)
     }
 
-    func choose(_ subtitle: Tracks.Subtitle) {
-        switch subtitle {
-        case .off: choice.subtitles = .off
-        case .file(let file): choice.subtitles = .init(language: file.language)
-        case .track(let id):
-            if let track = tracks.subtitles.first(where: { $0.id == id }), let language = track.language {
-                choice.subtitles = .init(
-                    language: language, isForced: track.isForced, isHearingImpaired: track.isHearingImpaired)
-            }
-        }
+    public func choose(_ subtitle: Tracks.Subtitle) {
+        if let picked = tracks.choice(for: subtitle) { choice.subtitles = picked }
         show(subtitle)
     }
 
@@ -211,21 +237,15 @@ final class Player: ObservableObject {
         if engine.maximumSubtitleAdvanceSeconds != ahead { engine.maximumSubtitleAdvanceSeconds = ahead }
     }
 
-    /// Files that add-ons found, the best first.
-    func add(_ groups: [SubtitleGroup]) {
-        tracks.groups = groups
+    /// Subtitle files outside the video.
+    public func add(_ files: [SubtitleSources]) {
+        tracks.files = files
         showRememberedSubtitles()
     }
 
     private func showRememberedSubtitles() {
-        guard isLoaded, !hasSubtitles, let wanted = choice.subtitles, wanted.language != nil else { return }
-        if let track = choice.subtitles(in: tracks.subtitles) {
-            show(.track(track.id))
-        } else if !wanted.isForced,
-            let file = tracks.groups.first(where: { $0.language == wanted.language })?.files.first
-        {
-            show(.file(file))
-        }
+        guard isLoaded, !hasSubtitles, let subtitle = tracks.remembered(choice) else { return }
+        show(subtitle)
     }
 
     private func show(_ subtitle: Tracks.Subtitle) {
@@ -256,7 +276,7 @@ final class Player: ObservableObject {
         ["srt", "vtt", "ass", "ssa"].contains(url.pathExtension.lowercased()) ? nil : "srt"
     }
 
-    /// Apple's player can start at the beginning after a return, although the engine loaded the right spot.
+    /// On an Apple TV a film could start at the beginning after a return, although the engine loaded the right spot.
     private func keepSpot() {
         let now = leftAt ?? position
         leftAt = nil
@@ -278,24 +298,59 @@ final class Player: ObservableObject {
         }
     }
 
+    func subtitlesAreShown() { if !hasShownSubtitles { hasShownSubtitles = true } }
+
     /// The film is not surely at the right spot yet, so its position must not be saved.
-    var isReturning: Bool { spot != nil }
+    public var isReturning: Bool { spot != nil }
 
-    var position: Double { engine.clock.currentTime }
-    var duration: Double { engine.duration }
+    public var position: Double { engine.clock.currentTime }
+    public var duration: Double { engine.duration }
 
-    func togglePlayPause() { engine.togglePlayPause() }
+    func togglePlayPause() {
+        // It is on its way, and would play there.
+        if playsAfterJump { return pause() }
+        engine.togglePlayPause()
+    }
+
+    func pause() {
+        playsAfterJump = false
+        engine.pause()
+    }
+    func resume() { engine.play() }
 
     func skip(_ seconds: Double) {
         guard duration > 0 else { return }
         // From where the last skip goes, so quick presses add up.
-        let target = min(max((skipTarget ?? position) + seconds, 0), duration)
-        skipTarget = target
-        skipping?.cancel()
-        skipping = Task {
-            await engine.seek(to: target)
-            if !Task.isCancelled { skipTarget = nil }
+        jump(to: (target ?? position) + seconds)
+    }
+
+    func play(from seconds: Double) {
+        playsAfterJump = true
+        jump(to: seconds)
+    }
+
+    private func jump(to seconds: Double) {
+        // The user chose another spot, so the one from before leaving the app does not count anymore.
+        returning?.cancel()
+        spot = nil
+        let goal = duration > 0 ? min(max(seconds, 0), duration) : max(seconds, 0)
+        target = goal
+        jumping?.cancel()
+        jumping = Task {
+            await engine.seek(to: goal)
+            guard !Task.isCancelled else { return }
+            target = nil
+            guard playsAfterJump else { return }
+            playsAfterJump = false
+            engine.play()
         }
+    }
+
+    /// The system moves the film itself.
+    func forgetJump() {
+        jumping?.cancel()
+        target = nil
+        playsAfterJump = false
     }
 
     /// Match Content in the Apple TV's settings.
@@ -317,7 +372,7 @@ final class Player: ObservableObject {
     }
 
     /// Before loading the same video once more.
-    func startAgain() {
+    public func startAgain() {
         stop()
         isLoaded = false
         hasSubtitles = false
@@ -326,14 +381,15 @@ final class Player: ObservableObject {
         status = .loading
     }
 
-    func stop() {
+    public func stop() {
         returning?.cancel()
         spot = nil
+        forgetJump()
         engine.stop()
     }
 
     /// What the picture in the file is, such as "HEVC" and "4K HDR".
-    var pictureFacts: [String] {
+    public var pictureFacts: [String] {
         let size = PictureFormat.size(width: Int(engine.sourceVideoWidth), height: Int(engine.sourceVideoHeight))
         let range: String? =
             switch engine.sourceVideoFormat {
@@ -351,7 +407,7 @@ final class Player: ObservableObject {
     }
 
     /// What the engine and tvOS say about the current sound.
-    func facts() -> [Fact] {
+    public func facts() -> [Fact] {
         let track = engine.audioTracks.first { $0.id == engine.activeAudioTrackIndex } ?? engine.audioTracks.first
         let session = AVAudioSession.sharedInstance()
         let outputs = session.currentRoute.outputs.map {
@@ -374,16 +430,7 @@ final class Player: ObservableObject {
     }
 
     /// The engine's latest messages about sound.
-    func audioLog() -> [String] { Self.log.lines() }
-}
-
-/// The picture.
-struct PlayerSurface: View {
-    @ObservedObject var player: Player
-
-    var body: some View {
-        AetherPlayerSurface(engine: player.engine)
-    }
+    public func audioLog() -> [String] { Self.log.lines() }
 }
 
 private final class PlayerLog: Sendable {

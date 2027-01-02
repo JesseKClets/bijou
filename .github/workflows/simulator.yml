@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       screens:
-        description: Only these screens, such as "home tracks". Empty means all.
+        description: Only these screens, such as "home tracks". Empty means all, and "remote" presses the buttons instead.
         default: ""
   push:
     branches: [main]  # only builds, so that new branches find compiled packages in the cache
@@ -27,6 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/clips
   app:
+    if: inputs.screens != 'remote'
     runs-on: xcode-27
     timeout-minutes: 15
     steps:
@@ -55,7 +56,7 @@ jobs:
 
   # Starts together with the build, because starting a simulator takes long and slows a build down.
   screenshots:
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' && inputs.screens != 'remote'
     runs-on: xcode-27
     timeout-minutes: 15
     permissions:
@@ -83,3 +84,42 @@ jobs:
           name: screenshots
           path: shots
           retention-days: 7
+
+  remote:
+    if: inputs.screens == 'remote'
+    needs: clips
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start a simulator
+        run: |
+          sim=$(xcrun simctl list devices available | grep -E '^ +Apple TV 4K' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          echo "SIM=$sim" >> "$GITHUB_ENV"
+          xcrun simctl boot "$sim"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: clips
+          path: clips
+      - run: mkdir -p App/TV/Clips && scripts/make-project.sh
+      - uses: ./.github/actions/xcode-cache
+        with:
+          kind: simulator
+      - name: Press the buttons
+        run: |
+          scripts/fake-addon.py clips 8099 > addon.txt 2>&1 &
+          xcodebuild -project Bijou.xcodeproj -scheme RemoteTests -configuration Debug \
+            -destination "platform=tvOS Simulator,id=$SIM" -derivedDataPath build -resultBundlePath remote.xcresult \
+            -clonedSourcePackagesDirPath .cache/packages -onlyUsePackageVersionsFromResolvedFile \
+            COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$PWD/.cache/compiled" \
+            ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO test > test.log 2>&1 \
+            || { grep -E 'error:|Test Case|TEST' test.log || tail -30 test.log; exit 1; }
+          grep -E 'Test Case|TEST' test.log
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: remote
+          path: |
+            /tmp/remote-*
+            test.log
+          retention-days: 3
