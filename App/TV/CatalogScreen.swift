@@ -36,12 +36,25 @@ struct CatalogScreen: View {
         if place == .home, let id = UserDefaults.standard.string(forKey: "play") {
             path.append(Versions(playable: Self.test(id)))
         }
+        if place == .home, let id = UserDefaults.standard.string(forKey: "next"), let first = Self.firstEpisode(id) {
+            path.append(Versions(playable: first))
+        }
         // `-pick tt0099785` lets Bijou pick one. `-length` is how long the film should be, in seconds.
         if place == .home, let id = UserDefaults.standard.string(forKey: "pick") {
             let length = UserDefaults.standard.double(forKey: "length")
             path.append(Self.test(id, length: length > 0 ? length : nil))
         }
         _router = State(initialValue: Router(path))
+    }
+
+    /// `-next tt0944947` opens the streams of its first episode.
+    private static func firstEpisode(_ id: String) -> Playable? {
+        let json = #"""
+            {"meta":{"id":"\#(id)","type":"series","name":"Series","videos":[{"id":"\#(id):1:1","season":1,"episode":1}]}}
+            """#
+        guard let series = try? TitleDetails(json: Data(json.utf8)), let episode = series.seasons.first?.episodes.first
+        else { return nil }
+        return Playable(episode, of: series.title)
     }
 
     private static func test(_ id: String, length: Double? = nil) -> Playable {

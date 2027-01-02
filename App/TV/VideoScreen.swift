@@ -32,6 +32,13 @@ struct VideoScreen: View {
     var smaller: () -> Pick? = { nil }
     /// The user wants that one, from this spot.
     var onSmaller: (Pick, Double) -> Void = { _, _ in }
+    /// The next episode, if there is one.
+    var next: Playable?
+    var onNext: () -> Void = {}
+    /// The credits.
+    @State private var isAtEnd = false
+    /// Our own view has no button for it, so it asks at the end.
+    @State private var asksNext = false
     @State private var hasResult = false
     @State private var offer: Pick?
     /// The picture is there. Loading after a jump does not count.
@@ -62,6 +69,13 @@ struct VideoScreen: View {
                 player.add(SubtitleGroup.groups(files, for: video.version, preferring: languages))
             }
             .task { await watchStart() }
+            .task(id: next == nil) {
+                while next != nil, !Task.isCancelled {
+                    isAtEnd = WatchHistory.isAtEnd(player.position, of: player.duration)
+                    try? await Task.sleep(for: .seconds(1))
+                }
+            }
+            .modifier(NextQuestion(isShown: $asksNext, name: next?.episode, play: onNext) { dismiss() })
             .onChange(of: player.status) { _, status in
                 guard !hasStarted, status == .playing || status == .paused else { return }
                 withAnimation(.easeOut(duration: 0.6)) { hasStarted = true }
@@ -97,7 +111,7 @@ struct VideoScreen: View {
                 // A clip that ends at once is for `watchStart`, which goes on to the next version.
                 guard status == .ended, hasResult || !video.isPick else { return }
                 remember(ended: true)
-                dismiss()
+                if next != nil, player.drawsOwnPicture { asksNext = true } else { dismiss() }
             }
             .onDisappear {
                 if player.status != .ended { remember() }
@@ -123,7 +137,7 @@ struct VideoScreen: View {
             } else if player.drawsOwnPicture {
                 OwnPicture(player: player, name: video.name)
             } else {
-                SystemPlayer(player: player, playSmaller: smallerAction)
+                SystemPlayer(player: player, actions: actions)
             }
             if !hasStarted, player.status != .failed || (video.isPick && !hasResult) {
                 StartView(name: video.name, picture: video.playable?.picture)
@@ -179,9 +193,12 @@ struct VideoScreen: View {
         onResult(plays)
     }
 
-    private var smallerAction: (@MainActor () -> Void)? {
-        guard offer != nil else { return nil }
-        return { playSmaller() }
+    /// Shown by Apple's player, at the bottom of the picture.
+    private var actions: [PlayerAction] {
+        var actions: [PlayerAction] = []
+        if offer != nil { actions.append(PlayerAction(title: "Play a Smaller Version") { playSmaller() }) }
+        if isAtEnd, next != nil { actions.append(PlayerAction(title: "Next Episode") { onNext() }) }
+        return actions
     }
 
     private func playSmaller() {
@@ -245,11 +262,33 @@ private struct SmallerOffer: ViewModifier {
     }
 }
 
+/// Asks at the end of an episode, in our own view.
+private struct NextQuestion: ViewModifier {
+    @Binding var isShown: Bool
+    let name: String?
+    let play: () -> Void
+    let close: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .alert(name ?? "", isPresented: $isShown) {
+                Button("Next Episode", action: play)
+                Button("Done", role: .cancel, action: close)
+            }
+            .saysReady("next", isShown)
+    }
+}
+
+/// A button that Apple's player shows over the picture.
+private struct PlayerAction {
+    let title: String
+    let run: @MainActor () -> Void
+}
+
 /// Apple's player screen. It also starts the sound, see "Who owns the audio session" in the engine's guide.
 private struct SystemPlayer: UIViewControllerRepresentable {
     let player: Player
-    /// Shows Apple's button for it at the bottom of the picture.
-    let playSmaller: (@MainActor () -> Void)?
+    let actions: [PlayerAction]
 
     @MainActor final class Coordinator { var links: Set<AnyCancellable> = [] }
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -286,11 +325,10 @@ private struct SystemPlayer: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
-        guard controller.contextualActions.isEmpty != (playSmaller == nil) else { return }
-        controller.contextualActions =
-            playSmaller.map { play in
-                [UIAction(title: "Play a Smaller Version") { _ in play() }]
-            } ?? []
+        guard controller.contextualActions.map(\.title) != actions.map(\.title) else { return }
+        controller.contextualActions = actions.map { action in
+            UIAction(title: action.title) { _ in action.run() }
+        }
     }
 
     static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: Coordinator) {

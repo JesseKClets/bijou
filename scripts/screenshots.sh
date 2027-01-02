@@ -103,6 +103,8 @@ page pick player shoot -pick tt0099785 -length 30 "${addon[@]}"
 page tries streams still -pick tt0099785 -length 6000 "${addon[@]}"
 # Measures a server with a known speed, and offers a smaller version.
 page speed speed still -probe http://localhost:8099/slow
+# The end of an episode, in our own view.
+page next next still -next tt0944947 "${addon[@]}" -autoplay YES
 page offer offer shoot -play tt0099785 "${addon[@]}" -autoplay YES -waits YES
 
 cp ~/Library/Logs/DiagnosticReports/BijouTV*.ips "$shots/" 2>/dev/null && { echo "The app crashed" >&2; failed=1; }

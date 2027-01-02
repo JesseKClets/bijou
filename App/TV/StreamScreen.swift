@@ -45,6 +45,10 @@ struct StreamScreen: View {
     @State private var hasSelected = false
     /// After that, it goes on where the user stopped, also after From the Start.
     @State private var hasPlayed = false
+    /// The next episode, once it is known.
+    @State private var next: Playable?
+    @State private var goesOn = false
+    @Environment(Router.self) private var router
     @FocusState private var focused: Row?
 
     private var addons: [Addon] {
@@ -91,8 +95,12 @@ struct StreamScreen: View {
         }
         .fullScreenCover(isPresented: $isPlaying, onDismiss: closed) {
             PlayingScreen(
-                playing: $playing, playable: playable, ended: ended, smaller: smaller(than:), playSmaller: playSmaller
-            )
+                playing: $playing, playable: playable, ended: ended, smaller: smaller(than:), playSmaller: playSmaller,
+                next: next
+            ) {
+                goesOn = true
+                isPlaying = false
+            }
             .presentationBackground(.black)
         }
         .onDisappear {
@@ -321,6 +329,7 @@ struct StreamScreen: View {
         guard isPlaying, playing?.video.id == video.id else { return }
         if plays {
             hasPlayed = true
+            if next == nil, playable.kind == .series { Task { next = await findNext() } }
             memory.remember(stream, for: playable)
         } else if video.isPick {
             playing = nil
@@ -328,9 +337,19 @@ struct StreamScreen: View {
         }
     }
 
+    private func findNext() async -> Playable? {
+        guard let series = try? await Fetch.details(.series, playable.title.id, from: library.addresses),
+            let episode = series.episode(after: playable.id, now: .now)
+        else { return nil }
+        var next = Playable(episode, of: playable.title, length: series.length)
+        next.picture = episode.thumbnail ?? series.background
+        return next
+    }
+
     private func closed() {
         trying?.cancel()
         playing = nil
+        if goesOn, let next { return router.replaceLast(with: next) }
         // Back from a picked film goes to where Play was.
         if picks, !showsList { dismiss() }
     }
@@ -367,12 +386,14 @@ private struct PlayingScreen: View {
     let ended: (Video, MediaStream, Bool) -> Void
     let smaller: (MediaStream) -> Pick?
     let playSmaller: (Pick, Double) -> Void
+    let next: Playable?
+    let playNext: () -> Void
 
     var body: some View {
         if let playing {
             VideoScreen(
                 video: playing.video, onResult: { ended(playing.video, playing.stream, $0) },
-                smaller: { smaller(playing.stream) }, onSmaller: playSmaller
+                smaller: { smaller(playing.stream) }, onSmaller: playSmaller, next: next, onNext: playNext
             )
             .id(playing.video.id)
         } else {
