@@ -245,8 +245,9 @@ final class ControlsController: UIViewController {
         case .select: return controls.isOnBar ? .select : nil
         case .leftArrow: return isFree ? .left : nil
         case .rightArrow: return isFree ? .right : nil
-        case .upArrow: return controls.isOnBar ? .up : nil
-        case .downArrow: return controls.isOnBar ? .down : nil
+        // Next to one offer there is nowhere to go, so these show the controls.
+        case .upArrow: return isFree && !controls.maySwitchButton || controls.isOnBar ? .up : nil
+        case .downArrow: return isFree && !controls.maySwitchButton || controls.isOnBar ? .down : nil
         default: return nil
         }
     }

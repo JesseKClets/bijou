@@ -32,6 +32,13 @@ public struct Controls: Sendable, Equatable {
         if !plays, isReady, mode == .hidden { mode = .shown }
     }
 
+    /// The film is over. Whatever was open makes room for the offers, such as the next episode.
+    public mutating func end() {
+        isReady = false
+        isPlaying = false
+        mode = .hidden
+    }
+
     /// - Parameter onBar: Nothing else has the focus, such as a button.
     public mutating func press(_ button: Button, onBar: Bool = true, at time: Double) -> Action {
         guard isReady else { return button == .back ? .exit : .nothing }

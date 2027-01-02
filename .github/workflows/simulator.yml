@@ -120,6 +120,6 @@ jobs:
         with:
           name: remote
           path: |
-            remote.xcresult
+            /tmp/remote-*
             test.log
           retention-days: 3

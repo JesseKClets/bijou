@@ -112,9 +112,12 @@ final class PlayerControls: ObservableObject {
         case .paused:
             rules.isReady = true
             rules.play(false, at: Self.now)
-        case .ended, .error, .loading:
+        case .error, .loading:
             rules.isReady = false
             leaveScrub(playing: false)
+        case .ended:
+            leaveScrub(playing: false)
+            rules.end()
         case .idle, .seeking: break
         }
         let paused = rules.isReady && !rules.isPlaying
@@ -217,7 +220,7 @@ final class PlayerControls: ObservableObject {
         guard isOnBar || mode == .hidden, let new = Scrub(from: position, duration: player.duration),
             rules.scrub(byTurning: byTurning, at: time)
         else { return false }
-        wasPlaying = rules.isPlaying
+        wasPlaying = rules.isPlaying || player.playsAfterJump
         scrub = new
         player.pause()
         return true

@@ -8,22 +8,36 @@ final class RemotePad {
     var onMove: (Double, Double, Double) -> Void = { _, _, _ in }
     /// The system can show one remote as two. The one that began counts until the finger leaves.
     private var owner: ObjectIdentifier?
-    private var connecting: NSObjectProtocol?
+    private var watching: [any NSObjectProtocol] = []
 
     func start() {
         GCController.controllers().forEach(listen)
-        guard connecting == nil else { return }
-        connecting = NotificationCenter.default.addObserver(
-            forName: .GCControllerDidConnect, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { GCController.controllers().forEach { self?.listen(to: $0) } }
+        guard watching.isEmpty else { return }
+        watching = [Notification.Name.GCControllerDidConnect, .GCControllerDidDisconnect].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refresh() }
+            }
         }
     }
 
     func stop() {
-        if let connecting { NotificationCenter.default.removeObserver(connecting) }
-        connecting = nil
+        watching.forEach(NotificationCenter.default.removeObserver)
+        watching = []
+        lift()
         for controller in GCController.controllers() { controller.microGamepad?.dpad.valueChangedHandler = nil }
+    }
+
+    private func refresh() {
+        let controllers = GCController.controllers()
+        controllers.forEach(listen)
+        // A remote that went away never says that the finger left.
+        if let owner, !controllers.contains(where: { ObjectIdentifier($0) == owner }) { lift() }
+    }
+
+    private func lift() {
+        guard owner != nil else { return }
+        owner = nil
+        onMove(0, 0, ProcessInfo.processInfo.systemUptime)
     }
 
     private func listen(to controller: GCController) {

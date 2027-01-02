@@ -90,7 +90,8 @@ public final class Player: ObservableObject {
     /// Where a jump goes that is not there yet.
     private(set) var target: Double?
     private var jumping: Task<Void, Never>?
-    private var playsAfterJump = false
+    /// It plays as soon as the jump is done.
+    private(set) var playsAfterJump = false
     private var leaving: Set<AnyCancellable> = []
     private var watching: Set<AnyCancellable> = []
     private var isLoaded = false
@@ -307,11 +308,14 @@ public final class Player: ObservableObject {
 
     func togglePlayPause() {
         // It is on its way, and would play there.
-        if playsAfterJump { return playsAfterJump = false }
+        if playsAfterJump { return pause() }
         engine.togglePlayPause()
     }
 
-    func pause() { engine.pause() }
+    func pause() {
+        playsAfterJump = false
+        engine.pause()
+    }
     func resume() { engine.play() }
 
     func skip(_ seconds: Double) {

@@ -99,6 +99,15 @@ private func playing(_ mode: Controls.Mode = .hidden) -> Controls {
     #expect(controls.press(.back, at: 1) == .exit)
 }
 
+@Test func theEndMakesRoomForTheNextEpisode() {
+    for mode in [Controls.Mode.shown, .details, .scrubbing] {
+        var controls = playing(mode)
+        controls.end()
+        #expect(controls.mode == .hidden)
+        #expect(controls.press(.select, at: 1) == .nothing && controls.press(.back, at: 1) == .exit)
+    }
+}
+
 @Test func aSwipeOverAPlayingFilmOnlyShowsThem() {
     var controls = playing()
     #expect(!controls.scrub(byTurning: false, at: 1) && controls.mode == .shown)

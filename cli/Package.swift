@@ -4,7 +4,7 @@ import PackageDescription
 
 let package = Package(
     name: "bijou",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS("14.4")],
     dependencies: [
         .package(path: "../BijouCore")
     ],

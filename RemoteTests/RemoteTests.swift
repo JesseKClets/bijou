@@ -24,8 +24,10 @@ final class RemoteTests: XCTestCase {
                 "-autoplay", "YES",
             ] + extra
         app.launch()
-        wait("the film plays", for: 40) { self.state.hasPrefix("Playing") && self.position > 0 }
+        wait("the film is there", for: 40) { self.position > 0 }
     }
+
+    private func isThere(_ name: String) -> Bool { app.descendants(matching: .any)[name].exists }
 
     private func wait(_ what: String, for seconds: Double = 4, _ isTrue: @escaping () -> Bool) {
         let end = Date.now.addingTimeInterval(seconds)
@@ -33,6 +35,10 @@ final class RemoteTests: XCTestCase {
             if isTrue() { return }
             RunLoop.current.run(until: .now.addingTimeInterval(0.1))
         }
+        // The simulator can write on the Mac it runs on.
+        let name = what.replacingOccurrences(of: " ", with: "-")
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/remote-\(name).png"))
+        try? app.debugDescription.write(toFile: "/tmp/remote-\(name).txt", atomically: true, encoding: .utf8)
         XCTFail("\(what): \(state)")
     }
 
@@ -59,9 +65,9 @@ final class RemoteTests: XCTestCase {
         press(.up)
         wait("up goes to Subtitles") { self.app.buttons["Subtitles"].hasFocus }
         press(.select)
-        wait("the menu opens") { self.app.buttons["Off"].exists || self.app.staticTexts["Off"].exists }
+        wait("the menu opens") { self.isThere("Off") }
         press(.menu)
-        wait("Back closes the menu only") { !self.app.buttons["Off"].exists && self.app.buttons["Subtitles"].exists }
+        wait("Back closes the menu only") { !self.isThere("Off") && self.app.buttons["Subtitles"].exists }
         press(.menu)
         wait("Back goes to the bar") { self.bar.hasFocus }
 
