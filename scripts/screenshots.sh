@@ -87,6 +87,9 @@ if wants pairing; then pairing; fi
 
 page home home still -tab home
 page continue home still -tab home -watched tt0099785
+# The first poster is selected after 2 seconds.
+page scrolled scrolled still -tab home -watched tt0099785 -scrolled YES
+page searched search still -tab search -search "iron man" -scrolled YES
 page resume title still -film tt0099785 -watched tt0099785
 page film title still -film tt0099785
 page series title still -series tt0944947

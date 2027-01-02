@@ -54,6 +54,7 @@ struct PickForm: View {
             if isSetup { Button("Done") { dismiss() } }
         }
         .pickerStyle(.menu)
+        .plainBackground()
         .navigationTitle("Picture and Sound")
         .fullScreenCover(isPresented: $testsSound) {
             SoundTestApp(player: player).onDisappear { player.stop() }.presentationBackground(.black)

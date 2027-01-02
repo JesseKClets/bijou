@@ -32,7 +32,9 @@ struct TitleScreen: View {
         case .loading:
             // The name is known already. The rest gets its final size, so nothing jumps.
             VStack(alignment: .leading, spacing: 24) {
-                Heading(name: title.name, facts: [], description: nil, isSeries: title.kind == .series)
+                Heading(
+                    name: title.name, facts: [], description: nil, isSeries: title.kind == .series,
+                    lines: title.kind == .series ? 2 : 3)
                 ProgressView()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .frame(height: title.kind == .film ? TitleLayout.film : TitleLayout.series, alignment: .top)
@@ -68,10 +70,7 @@ struct TitleScreen: View {
             if case .ready(let details) = phase {
                 WebImage(url: details.background) { Color.clear }
             }
-            // Dark where the text is.
-            LinearGradient(
-                stops: [.init(color: .clear, location: 0.1), .init(color: .black.opacity(0.85), location: 0.7)],
-                startPoint: .top, endPoint: .bottom)
+            TextShade()
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
@@ -89,14 +88,15 @@ struct TitleScreen: View {
 
 private enum TitleLayout {
     static let film: CGFloat = 100
-    static let series: CGFloat = 450
+    /// The button, the seasons and the episodes.
+    static let series: CGFloat = 560
 }
 
 struct Heading: View {
     let name: String
     let facts: [String]
     let description: String?
-    /// One line for the name, because it changes with the episode and nothing may jump.
+    /// One line for the name, so nothing jumps.
     var isSeries = false
     var lines = 3
 
@@ -148,6 +148,7 @@ private struct PlayButtons: View {
 /// The seasons, the episodes of one of them, and the text about what is selected.
 private struct SeriesView: View {
     private enum Focus: Hashable {
+        case play
         case season(Int)
         case episode(Episode.ID)
     }
@@ -175,6 +176,7 @@ private struct SeriesView: View {
             Group {
                 if let season {
                     VStack(alignment: .leading, spacing: 30) {
+                        if let current { play(current) }
                         seasons(season)
                         episodes(season)
                     }
@@ -187,6 +189,7 @@ private struct SeriesView: View {
         .onChange(of: focus) { _, focus in
             switch focus {
             case .episode(let id): selected = season?.episodes.first { $0.id == id }
+            case .play: selected = current
             case .season: selected = nil
             case nil: break
             }
@@ -196,10 +199,27 @@ private struct SeriesView: View {
     @ViewBuilder private var heading: some View {
         // At first the focus is not there yet.
         if let selected = selected ?? (placed == nil ? current : nil) {
-            Heading(name: selected.name, facts: facts(selected), description: selected.description, isSeries: true)
+            Heading(
+                name: series.name, facts: facts(selected), description: selected.description, isSeries: true, lines: 2)
         } else {
-            Heading(name: series.name, facts: series.facts, description: series.description, isSeries: true)
+            Heading(
+                name: series.name, facts: series.facts, description: series.description, isSeries: true, lines: 2)
         }
+    }
+
+    /// Goes on with the series. The text above says which episode that is.
+    private func play(_ episode: Episode) -> some View {
+        let playable = playable(episode)
+        let entry = watched.history.entries.first { $0.id == episode.id }
+        return NavigationLink(value: playable) {
+            Label(entry.map { "Resume, \($0.left)" } ?? "Play", systemImage: "play.fill")
+        }
+        .contextMenu { OtherVersionsButton(playable: playable) }
+        .focused($focus, equals: .play)
+        .accessibilityHint(playable.name)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: 80)
+        .focusSection()
     }
 
     private func facts(_ episode: Episode) -> [String] {
@@ -212,7 +232,7 @@ private struct SeriesView: View {
                     Duration.seconds($0).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
                 }
             }
-        return [series.name, playable.episode, time].compactMap { $0 }
+        return [playable.episode, episode.name, time].compactMap { $0 }
     }
 
     private func playable(_ episode: Episode) -> Playable {
@@ -270,7 +290,7 @@ private struct SeriesView: View {
                 guard !Task.isCancelled else { return }
                 placed = season.number
                 // Picking another season keeps the focus on its button.
-                if chosen == nil { focus = .episode(start.id) }
+                if chosen == nil { focus = current == nil ? .episode(start.id) : .play }
             }
         }
         .id(season.number)

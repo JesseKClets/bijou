@@ -21,6 +21,8 @@ struct RootScreen: View {
                 .tag(Tab.search)
             SettingsScreen(player: player, library: library).tabItem { Text("Settings") }.tag(Tab.settings)
         }
+        // Pictures and white text need it, also if the Apple TV is set to light.
+        .preferredColorScheme(.dark)
         #if DEBUG
             // `-probe <link>` at launch measures that, for the simulator check. The test server sends 40 Mbit/s.
             .task {

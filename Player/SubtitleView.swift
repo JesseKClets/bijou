@@ -6,12 +6,12 @@ import SwiftUI
 struct SubtitleView: View {
     @StateObject private var feed: SubtitleFeed
 
-    /// Above our own controls.
-    private let isRaised: Bool
+    /// How much of the bottom is taken, from 0 to 1.
+    private let covered: Double
 
-    init(player: Player, isRaised: Bool = false) {
+    init(player: Player, covered: Double = 0) {
         _feed = StateObject(wrappedValue: SubtitleFeed(player))
-        self.isRaised = isRaised
+        self.covered = covered
     }
 
     var body: some View {
@@ -31,7 +31,7 @@ struct SubtitleView: View {
                     lines(feed.texts.filter { !$0.isAtTop }, height: screen.size.height)
                 }
                 .padding(.top, screen.size.height * 0.06)
-                .padding(.bottom, screen.size.height * (isRaised ? 0.27 : 0.06))
+                .padding(.bottom, screen.size.height * max(covered, 0.06))
                 .frame(maxWidth: .infinity)
             }
         }

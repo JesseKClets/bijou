@@ -27,6 +27,7 @@ struct SettingsScreen: View {
                 Button("Licenses") { page = .licenses }
                 LabeledContent("Version", value: version)
             }
+            .plainBackground()
             .navigationDestination(for: Place.self) { place in
                 switch place {
                 case .addons: AddonsScreen(library: library)

@@ -466,3 +466,29 @@ func versionsHaveShortNames(details: String, label: String) {
     #expect(picker(.surround).ranked([[five]]).first?.why == "Fits your TV and speakers")
     #expect(picker(.surround).ranked([[stream("Home.Alone.1990.2160p.AAC2.0")]]).first?.why == "No 5.1 version")
 }
+
+@Test func theShortListHasDifferentVersions() {
+    let names = [
+        "2160p.DDP5.1\n💾 9 GB", "1080p.DDP5.1\n💾 4 GB", "1080p.DDP5.1\n💾 4 GB", "1080p.DDP5.1\n💾 2 GB", "HDCAM",
+    ]
+    let streams = names.enumerated().map { stream("Home.Alone.1990.\($1)", id: $0) }
+    let picker = picker(.surround, .p1080)
+    let picks = picker.ranked([streams])
+    #expect(picker.highlights(of: picks).map(\.stream.id) == [1, 3, 0])
+    #expect(picker.highlights(of: picks, count: 2).map(\.stream.id) == [1, 3])
+    #expect(picker.highlights(of: []).isEmpty)
+    // The same link, and another add-on says more about it.
+    let again = MediaStream(
+        id: 0, name: "Other", details: "Home.Alone.1990.1080p", url: streams[1].url, headers: [:], filename: nil)
+    #expect(picker.highlights(of: picker.ranked([streams, [again]])).count == 3)
+}
+
+@Test func theFullListStartsWithWhatFits() {
+    let names = ["HDCAM", "2160p.DDP5.1", "1080p.DDP5.1", "ITALIAN.1080p"]
+    let streams = names.enumerated().map { stream("Home.Alone.1990.\($1)", id: $0) }
+    let picks = picker(.surround, .p1080).ranked([streams])
+    #expect(Picker.arranged(streams, by: picks).map(\.id) == [2, 1, 0, 3])
+    #expect(Picker.arranged(streams, by: []).map(\.id) == [0, 1, 2, 3])
+    // Two add-ons can have the same link.
+    #expect(Picker.arranged(streams + streams, by: picks + picks).count == 8)
+}

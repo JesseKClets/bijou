@@ -335,7 +335,20 @@ private struct SystemPlayer: UIViewControllerRepresentable {
     let video: Video
     let actions: [PlayerAction]
 
-    @MainActor final class Coordinator { var links: Set<AnyCancellable> = [] }
+    @MainActor final class Coordinator {
+        var links: Set<AnyCancellable> = []
+        let panel = Panel()
+    }
+
+    /// The panel under Apple's bar.
+    @MainActor final class Panel: ObservableObject { @Published var isOpen = false }
+
+    private struct Subtitles: View {
+        let player: Player
+        @ObservedObject var panel: Panel
+        var body: some View { SubtitleView(player: player, covered: panel.isOpen ? 0.55 : 0) }
+    }
+
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
@@ -352,11 +365,14 @@ private struct SystemPlayer: UIViewControllerRepresentable {
                 controller?.transportBarCustomMenuItems = TrackMenus.items(tracks, shift: shift, player: player)
             }
             .store(in: &context.coordinator.links)
-        addSubtitles(to: controller)
+        let panel = context.coordinator.panel
+        addSubtitles(to: controller, above: panel)
         if !video.about.isEmpty {
             let version = UIHostingController(
                 rootView: VersionInfo(player: player, video: video)
-                    .background(.regularMaterial, in: .rect(cornerRadius: 24)))
+                    .background(.regularMaterial, in: .rect(cornerRadius: 24))
+                    .onAppear { panel.isOpen = true }
+                    .onDisappear { panel.isOpen = false })
             version.title = "Version"
             version.view.backgroundColor = .clear
             version.preferredContentSize = CGSize(width: 0, height: 350)
@@ -366,9 +382,9 @@ private struct SystemPlayer: UIViewControllerRepresentable {
     }
 
     /// Between the picture and the buttons.
-    private func addSubtitles(to controller: AVPlayerViewController) {
+    private func addSubtitles(to controller: AVPlayerViewController, above panel: Panel) {
         guard let space = controller.contentOverlayView else { return }
-        let subtitles = UIHostingController(rootView: SubtitleView(player: player))
+        let subtitles = UIHostingController(rootView: Subtitles(player: player, panel: panel))
         subtitles.view.backgroundColor = .clear
         subtitles.view.isUserInteractionEnabled = false
         subtitles.view.frame = space.bounds
@@ -403,7 +419,7 @@ private struct OwnPicture: View {
 
     var body: some View {
         PlayerSurface(player: player)
-            .overlay { SubtitleView(player: player, isRaised: showsControls || player.status == .paused) }
+            .overlay { SubtitleView(player: player, covered: showsControls || player.status == .paused ? 0.27 : 0) }
             .overlay(alignment: .bottom) {
                 if showsControls || player.status == .paused { controls }
             }
