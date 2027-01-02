@@ -17,15 +17,18 @@ struct HomePicture: View {
 
     var body: some View {
         ZStack {
-            Color.black
-            ZStack {
-                if let shown, let image = shown.image {
-                    Image(uiImage: image).resizable().scaledToFill()
-                        .id(shown.title.id)
-                        .transition(.opacity)
+            // On top of the black, so a picture with another shape does not make the screen larger.
+            Color.black.overlay {
+                ZStack {
+                    if let shown, let image = shown.image {
+                        Image(uiImage: image).resizable().scaledToFill()
+                            .id(shown.title.id)
+                            .transition(.opacity)
+                    }
                 }
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.5), value: shown?.title.id)
             }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.5), value: shown?.title.id)
+            .clipped()
             LinearGradient(
                 colors: [.black.opacity(0.85), .clear], startPoint: .leading, endPoint: .init(x: 0.7, y: 0.5))
             LinearGradient(
@@ -49,6 +52,8 @@ struct HomeTop: View {
     let items: [TopItem]?
     let store: HomeStore
     let addons: [AddonAddress]
+    /// Counts up when the user tries again.
+    let attempt: Int
     let remove: (Title.ID) -> Void
     /// The focus came to this row.
     let onFocus: () -> Void
@@ -62,8 +67,10 @@ struct HomeTop: View {
                 LazyHStack(alignment: .top, spacing: 40) {
                     if let items {
                         ForEach(items) { item in
-                            WideCard(item: item, store: store, addons: addons) { remove(item.title.id) }
-                                .focused($focused, equals: item.id)
+                            WideCard(item: item, store: store, addons: addons, attempt: attempt) {
+                                remove(item.title.id)
+                            }
+                            .focused($focused, equals: item.id)
                         }
                     } else {
                         // Same size as the real thing, so nothing jumps.
@@ -82,11 +89,19 @@ struct HomeTop: View {
             onFocus()
         }
         // Until the user selects something, and again when that one is gone.
-        .onChange(of: items?.map(\.id), initial: true) { _, ids in
-            guard let items, !items.isEmpty, let ids else { return }
-            if let shown = store.shown?.title.id, ids.contains(shown) { return }
-            if focused == nil { select(items, 0) }
+        .onChange(of: Load(ids: items?.map(\.id), addons: addons, attempt: attempt), initial: true) { old, new in
+            guard let items, !items.isEmpty else { return }
+            let current = items.firstIndex { $0.id == store.shown?.title.id }
+            let isSame = old.addons == new.addons && old.attempt == new.attempt
+            // The same one can stay, unless there is a reason to load it again.
+            if focused == nil || !isSame { select(items, current ?? 0) }
         }
+    }
+
+    private struct Load: Hashable {
+        let ids: [Title.ID]?
+        let addons: [AddonAddress]
+        let attempt: Int
     }
 
     @ViewBuilder private var heading: some View {
@@ -113,8 +128,14 @@ private struct WideCard: View {
     let item: TopItem
     let store: HomeStore
     let addons: [AddonAddress]
+    let attempt: Int
     let remove: () -> Void
     @State private var details: TitleDetails?
+
+    private struct Load: Hashable {
+        let addons: [AddonAddress]
+        let attempt: Int
+    }
 
     static var placeholder: some View {
         RoundedRectangle(cornerRadius: 12).fill(.quaternary).frame(width: width, height: height)
@@ -150,7 +171,9 @@ private struct WideCard: View {
             .overlay(alignment: .bottom) { if let progress { WatchedBar(progress: progress) } }
             .clipShape(.rect(cornerRadius: 12))
             .hoverEffect(.highlight)
-            .task { details = await store.details(of: item.title, from: addons) }
+            .task(id: Load(addons: addons, attempt: attempt)) {
+                if let found = await store.details(of: item.title, from: addons) { details = found }
+            }
         Text(item.title.name).font(.caption).lineLimit(1).frame(width: Self.width, alignment: .leading)
     }
 }

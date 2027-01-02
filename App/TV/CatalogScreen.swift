@@ -17,6 +17,7 @@ struct CatalogScreen: View {
     @State private var home = HomeStore()
     /// The focus is not in the rows with posters.
     @State private var isAtTop = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(place: CatalogRow.Place, library: AddonLibrary) {
         self.place = place
@@ -53,6 +54,8 @@ struct CatalogScreen: View {
         NavigationStack(path: $router.path) { content.titleDestinations(library) }
             .environment(router)
             .task(id: Load(addons: library.addresses, attempt: attempt)) { await store.load(from: library.addresses) }
+            // The rows are new then, and the list is at the top again.
+            .onChange(of: Load(addons: library.addresses, attempt: attempt)) { isAtTop = true }
             .saysReady("home", store.phase == .ready && (place != .home || home.shown != nil))
     }
 
@@ -72,12 +75,14 @@ struct CatalogScreen: View {
                         if place == .home {
                             HomeTop(
                                 name: top.name, items: top.items, store: home, addons: library.addresses,
-                                remove: watched.remove
+                                attempt: attempt, remove: watched.remove
                             ) {
                                 guard !isAtTop else { return }
                                 isAtTop = true
                                 // All of it, and not only the row.
-                                withAnimation { scroll.scrollTo(HomeTop.id, anchor: .top) }
+                                withAnimation(reduceMotion ? nil : .default) {
+                                    scroll.scrollTo(HomeTop.id, anchor: .top)
+                                }
                             }
                             .id(HomeTop.id)
                         } else if store.rows.isEmpty {
