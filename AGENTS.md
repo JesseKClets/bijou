@@ -61,7 +61,7 @@ scripts/check-core.sh   # style, swift test and the bijou command, needs Swift 6
 scripts/make-clips.sh && scripts/check-clips.py   # needs ffmpeg and the DejaVu fonts
 ```
 
-The Apple TV app only builds on GitHub Actions (workflow `tv`). `gh workflow run simulator --ref <branch>` takes screenshots, and with `-f screens="home tracks"` only of those. `Bijou.xcodeproj` is generated from `project.yml`; never commit it. Swift package versions are pinned in `Package.resolved`, so update that file together with `project.yml`.
+The Apple TV app only builds on GitHub Actions (workflow `tv`). `gh workflow run simulator --ref <branch>` takes screenshots, and with `-f screens="home player-scrub"` only of those. `-f screens=remote` presses the real buttons of the remote instead: run it when the player, Back or the focus changes. `Bijou.xcodeproj` is generated from `project.yml`; never commit it. Swift package versions are pinned in `Package.resolved`, so update that file together with `project.yml`.
 
 ## Releasing
 

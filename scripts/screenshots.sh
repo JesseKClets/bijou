@@ -103,6 +103,7 @@ for part in controls scrub subtitles audio details; do
   settle=3
   page "player-$part" player shoot -play tt0099785 "${addon[@]}" -autoplay YES -captions en -player "$part"
 done
+page episode player shoot -next tt0944947 -length 30 "${addon[@]}" -autoplay YES -captions en -player controls
 settle=0.5
 page search search still -tab search -search "home alone"
 page setup setup still -setupDone NO
